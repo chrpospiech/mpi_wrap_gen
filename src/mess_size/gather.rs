@@ -59,7 +59,6 @@ fn test_gather_c() -> Result<()> {
         PMPI_Comm_rank(comm, &rank);\n\
         if (rank == root) {\n\
         PMPI_Comm_size(comm, &remote_size);\n\
-        remote_size -= 1;\n\
         is_root = 1;\n\
         } else {\n\
         remote_size = 1;\n\
@@ -70,11 +69,11 @@ fn test_gather_c() -> Result<()> {
         if (is_root) {\n\
         int recvtype_size;\n\
         PMPI_Type_size(recvtype, &recvtype_size);\n\
-        message_size = remote_size * (MPI_Count) recvcount * recvtype_size;\n\
+        message_size = (remote_size - 1) * (MPI_Count) recvcount * recvtype_size;\n\
         } else {\n\
         int sendtype_size;\n\
         PMPI_Type_size(sendtype, &sendtype_size);\n\
-        message_size = remote_size * (MPI_Count) sendcount * sendtype_size;\n\
+        message_size = (MPI_Count) sendcount * sendtype_size;\n\
         }"
     );
     Ok(())
@@ -108,7 +107,6 @@ fn test_gather_fortran() -> Result<()> {
         if (rank == *root) {\n\
         MPI_Fint ierror_comm_size;\n\
         pmpi_comm_size_(comm, &remote_size, &ierror_comm_size);\n\
-        remote_size -= 1;\n\
         is_root = 1;\n\
         } else {\n\
         remote_size = 1;\n\
@@ -120,12 +118,12 @@ fn test_gather_fortran() -> Result<()> {
         MPI_Fint recvtype_size;\n\
         MPI_Fint ierror_recvtype_size;\n\
         pmpi_type_size_(recvtype, &recvtype_size, &ierror_recvtype_size);\n\
-        message_size = remote_size * (MPI_Count) *recvcount * recvtype_size;\n\
+        message_size = (remote_size - 1) * (MPI_Count) *recvcount * recvtype_size;\n\
         } else {\n\
         MPI_Fint sendtype_size;\n\
         MPI_Fint ierror_sendtype_size;\n\
         pmpi_type_size_(sendtype, &sendtype_size, &ierror_sendtype_size);\n\
-        message_size = remote_size * (MPI_Count) *sendcount * sendtype_size;\n\
+        message_size = (MPI_Count) *sendcount * sendtype_size;\n\
         }"
     );
     Ok(())
