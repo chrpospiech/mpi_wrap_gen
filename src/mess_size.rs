@@ -48,9 +48,9 @@ mod gather;
 /// - For most of these MPI calls, the MPI standard provides a description of the communication
 ///   pattern by elementary send and receive operations. The message size to be computed is
 ///   the sum of the message sizes of all such operations on the current MPI rank.
-///   Send and receive pairs sending a message to the current rank or receiving a message from
-///   the current rank are **not** considered in the computation, even if `MPI_IN_PLACE` is not
-///   specified.
+///   For `MPI_Scatter`, `MPI_Iscatter`, `MPI_Gather`, and `MPI_Igather`, the root's
+///   self-transfer is excluded, even without `MPI_IN_PLACE`. `MPI_Sendrecv` excludes
+///   only transfers involving `MPI_PROC_NULL`, not transfers to the calling rank.
 /// - For `MPI_Bcast`, it is assumed that there is one message leaving the root process and
 ///   being received by all remote processes in the communicator. The message size for all these
 ///   messages is considered to be the same. Only for inter-communicators, MPI ranks in the group
