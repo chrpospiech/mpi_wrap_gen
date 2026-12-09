@@ -34,11 +34,37 @@ mod scatter;
 
 #[cfg(test)]
 mod gather;
+
 /// Type alias for a function pointer that generates message size code for a specific MPI call.
 /// This is used by [`SPECIAL_GENERATORS`] to override the default message size computation
 /// in [`generate_mess_size_code`] for MPI calls whose message size can't be derived by the
 /// generic single count/datatype pattern (e.g. because they have two message sizes, or because
 /// the size depends on the calling rank being root in a collective operation).
+///
+/// # Description
+/// - Depending on the specific MPI implementation, the actual communication pattern
+///   may differ, but this cannot be determined from the MPI call alone. Hence, the message size
+///   computation relies on the standard communication pattern described by the MPI standard.
+/// - For most of these MPI calls, the MPI standard provides a description of the communication
+///   pattern by elementary send and receive operations. The message size to be computed is
+///   the sum of the message sizes of all such operations on the current MPI rank.
+///   Send and receive pairs sending a message to the current rank or receiving a message from
+///   the current rank are **not** considered in the computation, even if `MPI_IN_PLACE` is not
+///   specified.
+/// - For `MPI_Bcast`, it is assumed that there is one message leaving the root process and
+///   being received by all remote processes in the communicator. The message size for all these
+///   messages is considered to be the same. Only for inter-communicators, MPI ranks in the group
+///   of the root process are not participating in the communication. For these ranks, the message
+///   size is set to `0`.
+/// - For `MPI_reduce`, it is assumed that all remote processes provide their contribution to the
+///   reduction operation which is added up while in flight. The root process receives the result
+///   and add its contribution after receiving. Hence all message sizes are identical, safe for the
+///   MPI ranks in an inter-communicator not participating in the reduction operation.
+/// - For `MPI_Allreduce`, the message size computation is similar to `MPI_Reduce`, but all processes
+///   contribute and receive the result. Hence, all message sizes are identical to the sum of contribution
+///   and result. There is again an exception for MPI ranks in an inter-communicator not participating
+///   in the reduction operation.
+/// - `MPI_Reduce_scatter` is handled as a combination of `MPI_Reduce` and `MPI_Scatter`.
 ///
 /// # Arguments
 /// * `call_info` - Information about the MPI call.

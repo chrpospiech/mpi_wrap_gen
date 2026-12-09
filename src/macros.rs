@@ -139,8 +139,8 @@ macro_rules! mess_size {
 }
 pub(crate) use mess_size;
 
-/// Macro for creating a C code snippet for determining the number of communication partners
-/// in an MPI call with a one to many communication pattern.
+/// Macro for creating a C code snippet for determining the number (group size) of
+/// communication partners in an MPI call with a one to many communication pattern.
 /// The macro takes a [`MpiCallInfo`](crate::mpi_calls::MpiCallInfo) identifier and the indices
 /// of the root process and the communicator within the MPI call arguments. It also takes the
 /// target programming language of the call API as an argument.
