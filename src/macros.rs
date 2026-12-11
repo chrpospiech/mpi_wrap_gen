@@ -139,8 +139,8 @@ macro_rules! mess_size {
 }
 pub(crate) use mess_size;
 
-/// Macro for creating a C code snippet for determining the number (group size) of
-/// communication partners in an MPI call with a one to many communication pattern.
+/// Macro for creating a C code snippet for determining the number of communication partners
+/// other than itself in an MPI call with a one to many communication pattern.
 /// The macro takes a [`MpiCallInfo`](crate::mpi_calls::MpiCallInfo) identifier and the indices
 /// of the root process and the communicator within the MPI call arguments. It also takes the
 /// target programming language of the call API as an argument.
@@ -198,9 +198,9 @@ macro_rules! comm_partners {
                 "MPI_Fint remote_size = 0;\n\
                 MPI_Fint is_root = 0;\n\
                 MPI_Fint is_intercomm;\n\
-                MPI_Fint ierror_comm_test_inter;\n\
+                MPI_Fint ierror_is_intercomm;\n\
                 pmpi_comm_test_inter{underscore}({comm}, &is_intercomm, \
-                                     &ierror_comm_test_inter);\n\
+                                     &ierror_is_intercomm);\n\
                 if (is_intercomm) {{\n\
                 if (*{root} == MPI_ROOT) {{\n\
                 MPI_Fint ierror_remote_size;\n\
@@ -213,11 +213,11 @@ macro_rules! comm_partners {
                 }} else {{\n\
                 // Intra-communicator code\n\
                 MPI_Fint rank;\n\
-                MPI_Fint ierror_comm_rank;\n\
-                pmpi_comm_rank{underscore}({comm}, &rank, &ierror_comm_rank);\n\
+                MPI_Fint ierror_rank;\n\
+                pmpi_comm_rank{underscore}({comm}, &rank, &ierror_rank);\n\
                 if (rank == *{root}) {{\n\
-                MPI_Fint ierror_comm_size;\n\
-                pmpi_comm_size{underscore}({comm}, &remote_size, &ierror_comm_size);\n\
+                MPI_Fint ierror_remote_size;\n\
+                pmpi_comm_size{underscore}({comm}, &remote_size, &ierror_remote_size);\n\
                 remote_size -= 1;\n\
                 is_root = 1;\n\
                 }} else {{\n\

@@ -221,8 +221,8 @@ fn test_comm_partners_macro_f() -> Result<()> {
     let expected_str = "MPI_Fint remote_size = 0;\n\
         MPI_Fint is_root = 0;\n\
         MPI_Fint is_intercomm;\n\
-        MPI_Fint ierror_comm_test_inter;\n\
-        pmpi_comm_test_inter_(comm, &is_intercomm, &ierror_comm_test_inter);\n\
+        MPI_Fint ierror_is_intercomm;\n\
+        pmpi_comm_test_inter_(comm, &is_intercomm, &ierror_is_intercomm);\n\
         if (is_intercomm) {\n\
         if (*root == MPI_ROOT) {\n\
         MPI_Fint ierror_remote_size;\n\
@@ -235,11 +235,11 @@ fn test_comm_partners_macro_f() -> Result<()> {
         } else {\n\
         // Intra-communicator code\n\
         MPI_Fint rank;\n\
-        MPI_Fint ierror_comm_rank;\n\
-        pmpi_comm_rank_(comm, &rank, &ierror_comm_rank);\n\
+        MPI_Fint ierror_rank;\n\
+        pmpi_comm_rank_(comm, &rank, &ierror_rank);\n\
         if (rank == *root) {\n\
-        MPI_Fint ierror_comm_size;\n\
-        pmpi_comm_size_(comm, &remote_size, &ierror_comm_size);\n\
+        MPI_Fint ierror_remote_size;\n\
+        pmpi_comm_size_(comm, &remote_size, &ierror_remote_size);\n\
         remote_size -= 1;\n\
         is_root = 1;\n\
         } else {\n\
