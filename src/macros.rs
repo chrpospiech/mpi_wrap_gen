@@ -233,16 +233,16 @@ pub(crate) use mess_size;
 /// A `Result` containing the generated C code as a `String` if successful.
 macro_rules! comm_partners {
     ( $mpi_call_info:ident, root_inx:$root_inx:expr,
-        comm_inx:$comm_inx:expr, $xlanguage:ident) => {
-        if matches!($xlanguage.0, Languages::C) {
-            Ok(format!(
-                "int remote_size = 0;\n\
-                int is_root = 0;\n\
-                int is_intercomm;\n\
-                PMPI_Comm_test_inter({comm}, &is_intercomm);\n\
+        comm_inx:$comm_inx:expr, $xlanguage:ident) => {{
+        let root = $crate::macros::var_name!($mpi_call_info, $root_inx, $xlanguage);
+        Ok(format!(
+            "{int_type} remote_size = 0;\n\
+                {int_type} is_root = 0;\n\
+                {int_type} is_intercomm;\n\
+                {comm_test_inter};\n\
                 if (is_intercomm) {{\n\
                 if ({root} == MPI_ROOT) {{\n\
-                PMPI_Comm_remote_size({comm}, &remote_size);\n\
+                {comm_remote_size};\n\
                 is_root = 1;\n\
                 }} else if ({root} != MPI_PROC_NULL) {{\n\
                 remote_size = 1;\n\
@@ -250,10 +250,10 @@ macro_rules! comm_partners {
                 // End of inter-communicator code\n\
                 }} else {{\n\
                 // Intra-communicator code\n\
-                int rank;\n\
-                PMPI_Comm_rank({comm}, &rank);\n\
+                {int_type} rank;\n\
+                {comm_rank};\n\
                 if (rank == {root}) {{\n\
-                PMPI_Comm_size({comm}, &remote_size);\n\
+                {comm_size};\n\
                 remote_size -= 1;\n\
                 is_root = 1;\n\
                 }} else {{\n\
@@ -261,47 +261,34 @@ macro_rules! comm_partners {
                 }}\n\
                 }}\n\
                 // End of intra-communicator code",
-                comm = $crate::macros::var_name!($mpi_call_info, $comm_inx),
-                root = $crate::macros::var_name!($mpi_call_info, $root_inx),
-            ))
-        } else {
-            Ok(format!(
-                "MPI_Fint remote_size = 0;\n\
-                MPI_Fint is_root = 0;\n\
-                MPI_Fint is_intercomm;\n\
-                MPI_Fint ierror_is_intercomm;\n\
-                pmpi_comm_test_inter{underscore}({comm}, &is_intercomm, \
-                                     &ierror_is_intercomm);\n\
-                if (is_intercomm) {{\n\
-                if (*{root} == MPI_ROOT) {{\n\
-                MPI_Fint ierror_remote_size;\n\
-                pmpi_comm_remote_size{underscore}({comm}, &remote_size, &ierror_remote_size);\n\
-                is_root = 1;\n\
-                }} else if (*{root} != MPI_PROC_NULL) {{\n\
-                remote_size = 1;\n\
-                }}\n\
-                // End of inter-communicator code\n\
-                }} else {{\n\
-                // Intra-communicator code\n\
-                MPI_Fint rank;\n\
-                MPI_Fint ierror_rank;\n\
-                pmpi_comm_rank{underscore}({comm}, &rank, &ierror_rank);\n\
-                if (rank == *{root}) {{\n\
-                MPI_Fint ierror_remote_size;\n\
-                pmpi_comm_size{underscore}({comm}, &remote_size, &ierror_remote_size);\n\
-                remote_size -= 1;\n\
-                is_root = 1;\n\
-                }} else {{\n\
-                remote_size = 1;\n\
-                }}\n\
-                }}\n\
-                // End of intra-communicator code",
-                comm = $crate::macros::var_name!($mpi_call_info, $comm_inx),
-                root = $crate::macros::var_name!($mpi_call_info, $root_inx),
-                underscore = $xlanguage.1,
-            ))
-        }
-    };
+            int_type = $crate::macros::int_type!($xlanguage),
+            comm_test_inter = $crate::macros::mpi_call!(
+                comm_test_inter,
+                $crate::macros::var_name!($mpi_call_info, $comm_inx),
+                "is_intercomm",
+                $xlanguage
+            ),
+            comm_remote_size = $crate::macros::mpi_call!(
+                comm_remote_size,
+                $crate::macros::var_name!($mpi_call_info, $comm_inx),
+                "remote_size",
+                $xlanguage
+            ),
+            comm_rank = $crate::macros::mpi_call!(
+                comm_rank,
+                $crate::macros::var_name!($mpi_call_info, $comm_inx),
+                "rank",
+                $xlanguage
+            ),
+            comm_size = $crate::macros::mpi_call!(
+                comm_size,
+                $crate::macros::var_name!($mpi_call_info, $comm_inx),
+                "remote_size",
+                $xlanguage
+            ),
+            root = root,
+        ))
+    }};
 }
 pub(crate) use comm_partners;
 
