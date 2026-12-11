@@ -263,7 +263,7 @@ macro_rules! one_to_many_mess_size {
             MPI_Count message_size = 0;\n\
             if (is_root) {{\n\
             {}\n\
-            }} else {{\n\
+            }} else if (remote_size > 0) {{\n\
             {}\n\
             }}",
             comm_part?, $root_size, $remote_size
