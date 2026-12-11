@@ -17,7 +17,7 @@
 // Author: Dr. Christoph Pospiech
 
 use crate::config::{Languages, XLanguage};
-use crate::macros::{comm_partners, mess_size, var_name};
+use crate::macros::{mess_size, one_to_many_mess_size, var_name};
 use crate::mpi_calls::MpiCallInfo;
 use anyhow::Result;
 use phf::phf_map;
@@ -34,11 +34,37 @@ mod scatter;
 
 #[cfg(test)]
 mod gather;
+
 /// Type alias for a function pointer that generates message size code for a specific MPI call.
 /// This is used by [`SPECIAL_GENERATORS`] to override the default message size computation
 /// in [`generate_mess_size_code`] for MPI calls whose message size can't be derived by the
 /// generic single count/datatype pattern (e.g. because they have two message sizes, or because
 /// the size depends on the calling rank being root in a collective operation).
+///
+/// # Description
+/// - Depending on the specific MPI implementation, the actual communication pattern
+///   may differ, but this cannot be determined from the MPI call alone. Hence, the message size
+///   computation relies on the standard communication pattern described by the MPI standard.
+/// - For most of these MPI calls, the MPI standard provides a description of the communication
+///   pattern by elementary send and receive operations. The message size to be computed is
+///   the sum of the message sizes of all such operations on the current MPI rank.
+///   For `MPI_Scatter`, `MPI_Iscatter`, `MPI_Gather`, and `MPI_Igather`, the root's
+///   self-transfer is excluded, even without `MPI_IN_PLACE`. `MPI_Sendrecv` excludes
+///   only transfers involving `MPI_PROC_NULL`, not transfers to the calling rank.
+/// - For `MPI_Bcast`, it is assumed that there is one message leaving the root process and
+///   being received by all remote processes in the communicator. The message size for all these
+///   messages is considered to be the same. Only for inter-communicators, MPI ranks in the group
+///   of the root process are not participating in the communication. For these ranks, the message
+///   size is set to `0`.
+/// - For `MPI_reduce`, it is assumed that all remote processes provide their contribution to the
+///   reduction operation which is added up while in flight. The root process receives the result
+///   and add its contribution after receiving. Hence all message sizes are identical, safe for the
+///   MPI ranks in an inter-communicator not participating in the reduction operation.
+/// - For `MPI_Allreduce`, the message size computation is similar to `MPI_Reduce`, but all processes
+///   contribute and receive the result. Hence, all message sizes are identical to the sum of contribution
+///   and result. There is again an exception for MPI ranks in an inter-communicator not participating
+///   in the reduction operation.
+/// - `MPI_Reduce_scatter` is handled as a combination of `MPI_Reduce` and `MPI_Scatter`.
 ///
 /// # Arguments
 /// * `call_info` - Information about the MPI call.
@@ -80,62 +106,59 @@ fn generate_mess_size4sendrecv(call_info: &MpiCallInfo, xlanguage: &XLanguage) -
 }
 
 /// [`SpecialMessageSizeGenerator`] for MPI_Scatter.
-/// First, the function determines the communication partners for the scatter operation.
-/// Then, it computes the message size for the receive buffer based on the number of elements
-/// and the datatype and multiplies it by the remote group size to get the total message size.
-fn generate_mess_size4scattergather(
-    call_info: &MpiCallInfo,
-    xlanguage: &XLanguage,
-) -> Result<String> {
-    let comm_part: Result<String> = comm_partners!(
-        call_info,
-        root_inx: 6,
-        comm_inx: 7,
-        xlanguage
-    );
-    let send_part: Result<String> = mess_size!(
+fn generate_mess_size4scatter(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
+    let root_part: Result<String> = mess_size!(
         "message_size = remote_size *",
         call_info,
         1, datatype_inx:2,
         xlanguage
     );
-    let recv_part: Result<String> = mess_size!(
+    let remote_part: Result<String> = mess_size!(
         "message_size = remote_size *",
         call_info,
         4, datatype_inx:5,
         xlanguage
     );
-    if call_info.0 == "Scatter" || call_info.0 == "Iscatter" {
-        Ok(format!(
-            "{}\n\
-            MPI_Count message_size = 0;\n\
-            if (is_root) {{\n\
-            {}\n\
-            }} else {{\n\
-            {}\n\
-            }}",
-            comm_part?, send_part?, recv_part?
-        ))
-    } else {
-        Ok(format!(
-            "{}\n\
-            MPI_Count message_size = 0;\n\
-            if (is_root) {{\n\
-            {}\n\
-            }} else {{\n\
-            {}\n\
-            }}",
-            comm_part?, recv_part?, send_part?
-        ))
-    }
+    one_to_many_mess_size!(
+        call_info,
+        root_inx: 6,
+        comm_inx: 7,
+        root_size: root_part?,
+        remote_size: remote_part?,
+        xlanguage
+    )
+}
+
+/// [`SpecialMessageSizeGenerator`] for MPI_Gather.
+fn generate_mess_size4gather(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
+    let root_part: Result<String> = mess_size!(
+        "message_size = remote_size *",
+        call_info,
+        4, datatype_inx:5,
+        xlanguage
+    );
+    let remote_part: Result<String> = mess_size!(
+        "message_size = remote_size *",
+        call_info,
+        1, datatype_inx:2,
+        xlanguage
+    );
+    one_to_many_mess_size!(
+        call_info,
+        root_inx: 6,
+        comm_inx: 7,
+        root_size: root_part?,
+        remote_size: remote_part?,
+        xlanguage
+    )
 }
 
 static SPECIAL_GENERATORS: phf::Map<&'static str, SpecialMessageSizeGenerator> = phf_map! {
     "Sendrecv" => generate_mess_size4sendrecv,
-    "Scatter" => generate_mess_size4scattergather,
-    "Iscatter" => generate_mess_size4scattergather,
-    "Gather" => generate_mess_size4scattergather,
-    "Igather" => generate_mess_size4scattergather,
+    "Scatter" => generate_mess_size4scatter,
+    "Iscatter" => generate_mess_size4scatter,
+    "Gather" => generate_mess_size4gather,
+    "Igather" => generate_mess_size4gather,
 };
 
 /// Generates a string that contains C code for computing the size of an MPI message.

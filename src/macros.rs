@@ -57,13 +57,83 @@ macro_rules! var_name {
     };
     ($mpi_call_info:ident, $index:expr, $xlanguage:ident) => {
         if matches!($xlanguage.0, Languages::C) {
-            var_name!($mpi_call_info, $index).to_string()
+            $crate::macros::var_name!($mpi_call_info, $index).to_string()
         } else {
-            format!("*{}", var_name!($mpi_call_info, $index))
+            format!("*{}", $crate::macros::var_name!($mpi_call_info, $index))
         }
     };
 }
 pub(crate) use var_name;
+
+/// Helper macro for providing a language dependent int type.
+///
+/// # Arguments
+/// * `xlanguage` - An expression of type XLanguage.
+///
+/// # Returns
+/// A string representing the appropriate int type for the given language.
+///
+/// # Example
+/// ```no_run
+/// let xlanguage_var = create_xlanguage(Languages::C, 0);
+/// let int_type = int_type!(xlanguage_var);
+/// ```
+macro_rules! int_type {
+    ($xlanguage:ident) => {
+        if matches!($xlanguage.0, Languages::C) {
+            "int"
+        } else {
+            "MPI_Fint"
+        }
+    };
+}
+pub(crate) use int_type;
+
+/// Helper macro for generating C code that calls an MPI function depending
+/// on the language specified by XLanguage. The MPI function has one parameter
+/// that is queried for some property and a second parameter that receives the result.
+/// The name of the MPI function is provided in lowercase letters without the preceding
+/// `MPI_` prefix. The correct call name will be constructed by prepending `PMPI_` or
+/// `pmpi_` to the provided function name and appending underscores as specified by
+/// the Xlanguage parameter.
+///
+/// # Arguments
+/// * `func_name` - The name of the MPI function in lowercase letters without the `MPI_` prefix.
+/// * `param1` - The first parameter to the MPI function, typically the one being queried.
+/// * `param2` - The second parameter to the MPI function, typically the one receiving the result.
+/// * `xlanguage` - An expression of type XLanguage.
+///
+/// #Returns
+/// A string containing the generated C code for calling the appropriate MPI function.
+///
+macro_rules! mpi_call {
+    ($func_name:expr, $param1:expr, $param2:expr, $xlanguage:ident) => {
+        if matches!($xlanguage.0, Languages::C) {
+            let mut chars = stringify!($func_name).chars();
+            format!(
+                "PMPI_{}({}, &{})",
+                chars
+                    .next()
+                    .unwrap()
+                    .to_uppercase()
+                    .chain(chars)
+                    .collect::<String>(),
+                $param1,
+                $param2
+            )
+        } else {
+            format!(
+                "MPI_Fint ierror_{param2};\n\
+                pmpi_{}{underscores}({}, &{param2}, &ierror_{param2})",
+                stringify!($func_name),
+                $param1,
+                param2 = $param2,
+                underscores = $xlanguage.1
+            )
+        }
+    };
+}
+pub(crate) use mpi_call;
 
 /// Macro for creating a C code snippet to compute MPI message size.
 /// The first argument specifies how the message size variable should be declared
@@ -99,40 +169,41 @@ pub(crate) use var_name;
 /// let decl_or_update = "int message_size = ";
 /// let count_var = "count";
 /// let datatype_var = "datatype";
-/// let xlanguage_var = "xlanguage";
+/// let xlanguage_var = create_xlanguage(Languages::C, 0);
 /// let code = mess_size!(decl_or_update, count_var, datatype_var, xlanguage_var);
 /// ```
 ///
 macro_rules! mess_size {
     // Count and datatype based message size computation for MPI calls.
     ($decl_or_update:expr, $count:expr, $datatype:expr, $xlanguage:ident) => {
-        if matches!($xlanguage.0, Languages::C) {
-            Ok(format!(
-                "int {type}_size;\n\
-                 PMPI_Type_size({type}, &{type}_size);\n\
-                 {} (MPI_Count) {} * {type}_size;",
-                $decl_or_update, $count,
-                type = $datatype
-            ))
-        } else {
-            Ok(format!(
-                "MPI_Fint {type}_size;\n\
-                 MPI_Fint ierror_{type}_size;\n\
-                 pmpi_type_size{}({type}, &{type}_size, &ierror_{type}_size);\n\
-                 {} (MPI_Count) *{} * {type}_size;",
-                $xlanguage.1, $decl_or_update, $count,
-                type = $datatype
-            ))
-        }
+        Ok(format!(
+            "{int_type} {type}_size;\n\
+             {mpi_call};\n\
+             {} (MPI_Count) {count} * {type}_size;",
+            $decl_or_update,
+            int_type = $crate::macros::int_type!($xlanguage),
+            mpi_call = $crate::macros::mpi_call!(
+                type_size,
+                $datatype,
+                format!("{}_size", $datatype),
+                $xlanguage
+            ),
+            count = if matches!($xlanguage.0, Languages::C) {
+                $count.to_string()
+            } else {
+                format!("*{}", $count)
+            },
+            type = $datatype
+        ))
     };
     // Count and datatype are extracted from $mpi_call_info
     ($decl_or_update:expr, $mpi_call_info:ident,
         $count_inx:expr, datatype_inx:$datatype_inx:expr,
         $xlanguage:ident) => {
-        mess_size!(
+        $crate::macros::mess_size!(
             $decl_or_update,
-            var_name!($mpi_call_info, $count_inx),
-            var_name!($mpi_call_info, $datatype_inx),
+            $crate::macros::var_name!($mpi_call_info, $count_inx),
+            $crate::macros::var_name!($mpi_call_info, $datatype_inx),
             $xlanguage
         )
     };
@@ -140,7 +211,7 @@ macro_rules! mess_size {
 pub(crate) use mess_size;
 
 /// Macro for creating a C code snippet for determining the number of communication partners
-/// in an MPI call with a one to many communication pattern.
+/// other than itself in an MPI call with a one to many communication pattern.
 /// The macro takes a [`MpiCallInfo`](crate::mpi_calls::MpiCallInfo) identifier and the indices
 /// of the root process and the communicator within the MPI call arguments. It also takes the
 /// target programming language of the call API as an argument.
@@ -153,8 +224,8 @@ pub(crate) use mess_size;
 ///
 /// # Arguments
 /// * `call_info` - Information about the MPI call.
-/// * `root_inx` - Index of the root process in the MPI call arguments.
-/// * `comm_inx` - Index of the communicator in the MPI call arguments.
+/// * `root_inx`  - Index of the root process in the MPI call arguments.
+/// * `comm_inx`  - Index of the communicator in the MPI call arguments.
 /// * `xlanguage` - A tuple containing the target programming language and\
 ///   the underscore string for Fortran calls.
 ///
@@ -162,16 +233,16 @@ pub(crate) use mess_size;
 /// A `Result` containing the generated C code as a `String` if successful.
 macro_rules! comm_partners {
     ( $mpi_call_info:ident, root_inx:$root_inx:expr,
-        comm_inx:$comm_inx:expr, $xlanguage:ident) => {
-        if matches!($xlanguage.0, Languages::C) {
-            Ok(format!(
-                "int remote_size = 0;\n\
-                int is_root = 0;\n\
-                int is_intercomm;\n\
-                PMPI_Comm_test_inter({comm}, &is_intercomm);\n\
+        comm_inx:$comm_inx:expr, $xlanguage:ident) => {{
+        let root = $crate::macros::var_name!($mpi_call_info, $root_inx, $xlanguage);
+        Ok(format!(
+            "{int_type} remote_size = 0;\n\
+                {int_type} is_root = 0;\n\
+                {int_type} is_intercomm;\n\
+                {comm_test_inter};\n\
                 if (is_intercomm) {{\n\
                 if ({root} == MPI_ROOT) {{\n\
-                PMPI_Comm_remote_size({comm}, &remote_size);\n\
+                {comm_remote_size};\n\
                 is_root = 1;\n\
                 }} else if ({root} != MPI_PROC_NULL) {{\n\
                 remote_size = 1;\n\
@@ -179,10 +250,10 @@ macro_rules! comm_partners {
                 // End of inter-communicator code\n\
                 }} else {{\n\
                 // Intra-communicator code\n\
-                int rank;\n\
-                PMPI_Comm_rank({comm}, &rank);\n\
+                {int_type} rank;\n\
+                {comm_rank};\n\
                 if (rank == {root}) {{\n\
-                PMPI_Comm_size({comm}, &remote_size);\n\
+                {comm_size};\n\
                 remote_size -= 1;\n\
                 is_root = 1;\n\
                 }} else {{\n\
@@ -190,46 +261,74 @@ macro_rules! comm_partners {
                 }}\n\
                 }}\n\
                 // End of intra-communicator code",
-                comm = var_name!($mpi_call_info, $comm_inx),
-                root = var_name!($mpi_call_info, $root_inx),
-            ))
-        } else {
-            Ok(format!(
-                "MPI_Fint remote_size = 0;\n\
-                MPI_Fint is_root = 0;\n\
-                MPI_Fint is_intercomm;\n\
-                MPI_Fint ierror_comm_test_inter;\n\
-                pmpi_comm_test_inter{underscore}({comm}, &is_intercomm, \
-                                     &ierror_comm_test_inter);\n\
-                if (is_intercomm) {{\n\
-                if (*{root} == MPI_ROOT) {{\n\
-                MPI_Fint ierror_remote_size;\n\
-                pmpi_comm_remote_size{underscore}({comm}, &remote_size, &ierror_remote_size);\n\
-                is_root = 1;\n\
-                }} else if (*{root} != MPI_PROC_NULL) {{\n\
-                remote_size = 1;\n\
-                }}\n\
-                // End of inter-communicator code\n\
-                }} else {{\n\
-                // Intra-communicator code\n\
-                MPI_Fint rank;\n\
-                MPI_Fint ierror_comm_rank;\n\
-                pmpi_comm_rank{underscore}({comm}, &rank, &ierror_comm_rank);\n\
-                if (rank == *{root}) {{\n\
-                MPI_Fint ierror_comm_size;\n\
-                pmpi_comm_size{underscore}({comm}, &remote_size, &ierror_comm_size);\n\
-                remote_size -= 1;\n\
-                is_root = 1;\n\
-                }} else {{\n\
-                remote_size = 1;\n\
-                }}\n\
-                }}\n\
-                // End of intra-communicator code",
-                comm = var_name!($mpi_call_info, $comm_inx),
-                root = var_name!($mpi_call_info, $root_inx),
-                underscore = $xlanguage.1,
-            ))
+            int_type = $crate::macros::int_type!($xlanguage),
+            comm_test_inter = $crate::macros::mpi_call!(
+                comm_test_inter,
+                $crate::macros::var_name!($mpi_call_info, $comm_inx),
+                "is_intercomm",
+                $xlanguage
+            ),
+            comm_remote_size = $crate::macros::mpi_call!(
+                comm_remote_size,
+                $crate::macros::var_name!($mpi_call_info, $comm_inx),
+                "remote_size",
+                $xlanguage
+            ),
+            comm_rank = $crate::macros::mpi_call!(
+                comm_rank,
+                $crate::macros::var_name!($mpi_call_info, $comm_inx),
+                "rank",
+                $xlanguage
+            ),
+            comm_size = $crate::macros::mpi_call!(
+                comm_size,
+                $crate::macros::var_name!($mpi_call_info, $comm_inx),
+                "remote_size",
+                $xlanguage
+            ),
+            root = root,
+        ))
+    }};
+}
+pub(crate) use comm_partners;
+
+/// Macro creating a C code snippet for computing the message size in MPI
+/// collective communication operations with a root process.
+/// This macro first calls macrocomm_partners to determine the type of the
+/// MPI communicator (intra- or inter-communicator), whether the current process
+/// is the root, and the size of the remote group. From these data and the messages
+/// sizes for the root and remote processes, it computes the total message size.
+///
+/// # Arguments
+/// * `$mpi_call_info` - Information about the MPI call.
+/// * `$comm_inx`      - Index of the communicator argument.
+/// * `$root_inx`      - Index of the root argument.
+/// * `$root_size`     - Code snippet to compute the size of the root message.
+/// * `$remote_size`   - Code snippet to compute the size of the remote message.
+/// * `$xlanguage`     - Target language information.
+///
+macro_rules! one_to_many_mess_size {
+    ($mpi_call_info:ident, root_inx:$root_inx:expr,
+        comm_inx:$comm_inx:expr, root_size:$root_size:expr,
+        remote_size:$remote_size:expr, $xlanguage:ident) => {
+        {
+        let comm_part: anyhow::Result<String> = $crate::macros::comm_partners!(
+        $mpi_call_info,
+        root_inx: $root_inx,
+        comm_inx: $comm_inx,
+        $xlanguage
+        );
+        Ok(format!(
+            "{}\n\
+            MPI_Count message_size = 0;\n\
+            if (is_root) {{\n\
+            {}\n\
+            }} else if (remote_size > 0) {{\n\
+            {}\n\
+            }}",
+            comm_part?, $root_size, $remote_size
+        ))
         }
     };
 }
-pub(crate) use comm_partners;
+pub(crate) use one_to_many_mess_size;
