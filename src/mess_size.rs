@@ -108,13 +108,13 @@ fn generate_mess_size4sendrecv(call_info: &MpiCallInfo, xlanguage: &XLanguage) -
 /// [`SpecialMessageSizeGenerator`] for MPI_Scatter.
 fn generate_mess_size4scatter(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
     let root_part: Result<String> = mess_size!(
-        "message_size = (remote_size - 1) *",
+        "message_size = remote_size *",
         call_info,
         1, datatype_inx:2,
         xlanguage
     );
     let remote_part: Result<String> = mess_size!(
-        "message_size =",
+        "message_size = remote_size *",
         call_info,
         4, datatype_inx:5,
         xlanguage
@@ -132,13 +132,13 @@ fn generate_mess_size4scatter(call_info: &MpiCallInfo, xlanguage: &XLanguage) ->
 /// [`SpecialMessageSizeGenerator`] for MPI_Gather.
 fn generate_mess_size4gather(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
     let root_part: Result<String> = mess_size!(
-        "message_size = (remote_size - 1) *",
+        "message_size = remote_size *",
         call_info,
         4, datatype_inx:5,
         xlanguage
     );
     let remote_part: Result<String> = mess_size!(
-        "message_size =",
+        "message_size = remote_size *",
         call_info,
         1, datatype_inx:2,
         xlanguage
