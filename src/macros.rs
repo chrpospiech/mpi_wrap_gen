@@ -89,6 +89,52 @@ macro_rules! int_type {
 }
 pub(crate) use int_type;
 
+/// Helper macro for generating C code that calls an MPI function depending
+/// on the language specified by XLanguage. The MPI function has one parameter
+/// that is queried for some property and a second parameter that receives the result.
+/// The name of the MPI function is provided in lowercase letters without the preceding
+/// `MPI_` prefix. The correct call name will be constructed by prepending `PMPI_` or
+/// `pmpi_` to the provided function name and appending underscores as specified by
+/// the Xlanguage parameter.
+///
+/// # Arguments
+/// * `func_name` - The name of the MPI function in lowercase letters without the `MPI_` prefix.
+/// * `param1` - The first parameter to the MPI function, typically the one being queried.
+/// * `param2` - The second parameter to the MPI function, typically the one receiving the result.
+/// * `xlanguage` - An expression of type XLanguage.
+///
+/// #Returns
+/// A string containing the generated C code for calling the appropriate MPI function.
+///
+macro_rules! mpi_call {
+    ($func_name:expr, $param1:expr, $param2:expr, $xlanguage:ident) => {
+        if matches!($xlanguage.0, Languages::C) {
+            let mut chars = stringify!($func_name).chars();
+            format!(
+                "PMPI_{}({}, &{})",
+                chars
+                    .next()
+                    .unwrap()
+                    .to_uppercase()
+                    .chain(chars)
+                    .collect::<String>(),
+                $param1,
+                $param2
+            )
+        } else {
+            format!(
+                "MPI_Fint ierror_{param2};\n\
+                pmpi_{}{underscores}({}, &{param2}, &ierror_{param2})",
+                stringify!($func_name),
+                $param1,
+                param2 = $param2,
+                underscores = $xlanguage.1
+            )
+        }
+    };
+}
+pub(crate) use mpi_call;
+
 /// Macro for creating a C code snippet to compute MPI message size.
 /// The first argument specifies how the message size variable should be declared
 /// or updated in the generated C code. It it a string expression, typically
@@ -130,26 +176,25 @@ pub(crate) use int_type;
 macro_rules! mess_size {
     // Count and datatype based message size computation for MPI calls.
     ($decl_or_update:expr, $count:expr, $datatype:expr, $xlanguage:ident) => {
-        if matches!($xlanguage.0, Languages::C) {
-            Ok(format!(
-                "{int_type} {type}_size;\n\
-                 PMPI_Type_size({type}, &{type}_size);\n\
-                 {} (MPI_Count) {} * {type}_size;",
-                $decl_or_update, $count,
-                int_type = $crate::macros::int_type!($xlanguage),
-                type = $datatype
-            ))
-        } else {
-            Ok(format!(
-                "{int_type} {type}_size;\n\
-                 MPI_Fint ierror_{type}_size;\n\
-                 pmpi_type_size{}({type}, &{type}_size, &ierror_{type}_size);\n\
-                 {} (MPI_Count) *{} * {type}_size;",
-                $xlanguage.1, $decl_or_update, $count,
-                int_type = $crate::macros::int_type!($xlanguage),
-                type = $datatype
-            ))
-        }
+        Ok(format!(
+            "{int_type} {type}_size;\n\
+             {mpi_call};\n\
+             {} (MPI_Count) {count} * {type}_size;",
+            $decl_or_update,
+            int_type = $crate::macros::int_type!($xlanguage),
+            mpi_call = $crate::macros::mpi_call!(
+                type_size,
+                $datatype,
+                format!("{}_size", $datatype),
+                $xlanguage
+            ),
+            count = if matches!($xlanguage.0, Languages::C) {
+                $count.to_string()
+            } else {
+                format!("*{}", $count)
+            },
+            type = $datatype
+        ))
     };
     // Count and datatype are extracted from $mpi_call_info
     ($decl_or_update:expr, $mpi_call_info:ident,
