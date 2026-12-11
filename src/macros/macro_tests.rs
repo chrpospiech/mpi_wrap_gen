@@ -183,7 +183,6 @@ fn test_comm_partners_macro_c() -> Result<()> {
         PMPI_Comm_rank(comm, &rank);\n\
         if (rank == root) {\n\
         PMPI_Comm_size(comm, &remote_size);\n\
-        remote_size -= 1;\n\
         is_root = 1;\n\
         } else {\n\
         remote_size = 1;\n\
@@ -240,7 +239,6 @@ fn test_comm_partners_macro_f() -> Result<()> {
         if (rank == *root) {\n\
         MPI_Fint ierror_comm_size;\n\
         pmpi_comm_size_(comm, &remote_size, &ierror_comm_size);\n\
-        remote_size -= 1;\n\
         is_root = 1;\n\
         } else {\n\
         remote_size = 1;\n\

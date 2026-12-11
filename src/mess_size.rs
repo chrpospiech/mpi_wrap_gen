@@ -17,7 +17,7 @@
 // Author: Dr. Christoph Pospiech
 
 use crate::config::{Languages, XLanguage};
-use crate::macros::{comm_partners, mess_size, var_name};
+use crate::macros::{comm_partners, mess_size, one_to_many_mess_size, var_name};
 use crate::mpi_calls::MpiCallInfo;
 use anyhow::Result;
 use phf::phf_map;
@@ -106,62 +106,59 @@ fn generate_mess_size4sendrecv(call_info: &MpiCallInfo, xlanguage: &XLanguage) -
 }
 
 /// [`SpecialMessageSizeGenerator`] for MPI_Scatter.
-/// First, the function determines the communication partners for the scatter operation.
-/// Then, it computes the message size for the receive buffer based on the number of elements
-/// and the datatype and multiplies it by the remote group size to get the total message size.
-fn generate_mess_size4scattergather(
-    call_info: &MpiCallInfo,
-    xlanguage: &XLanguage,
-) -> Result<String> {
-    let comm_part: Result<String> = comm_partners!(
-        call_info,
-        root_inx: 6,
-        comm_inx: 7,
-        xlanguage
-    );
-    let send_part: Result<String> = mess_size!(
-        "message_size = remote_size *",
+fn generate_mess_size4scatter(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
+    let root_part: Result<String> = mess_size!(
+        "message_size = (remote_size - (is_intercomm ? 0 : 1)) *",
         call_info,
         1, datatype_inx:2,
         xlanguage
     );
-    let recv_part: Result<String> = mess_size!(
-        "message_size = remote_size *",
+    let remote_part: Result<String> = mess_size!(
+        "message_size =",
         call_info,
         4, datatype_inx:5,
         xlanguage
     );
-    if call_info.0 == "Scatter" || call_info.0 == "Iscatter" {
-        Ok(format!(
-            "{}\n\
-            MPI_Count message_size = 0;\n\
-            if (is_root) {{\n\
-            {}\n\
-            }} else {{\n\
-            {}\n\
-            }}",
-            comm_part?, send_part?, recv_part?
-        ))
-    } else {
-        Ok(format!(
-            "{}\n\
-            MPI_Count message_size = 0;\n\
-            if (is_root) {{\n\
-            {}\n\
-            }} else {{\n\
-            {}\n\
-            }}",
-            comm_part?, recv_part?, send_part?
-        ))
-    }
+    one_to_many_mess_size!(
+        call_info,
+        root_inx: 6,
+        comm_inx: 7,
+        root_size: root_part?,
+        remote_size: remote_part?,
+        xlanguage
+    )
+}
+
+/// [`SpecialMessageSizeGenerator`] for MPI_Gather.
+fn generate_mess_size4gather(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
+    let root_part: Result<String> = mess_size!(
+        "message_size = (remote_size - (is_intercomm ? 0 : 1)) *",
+        call_info,
+        4, datatype_inx:5,
+        xlanguage
+    );
+    let remote_part: Result<String> = mess_size!(
+        "message_size =",
+        call_info,
+        1, datatype_inx:2,
+        xlanguage
+    );
+    one_to_many_mess_size!(
+        call_info,
+        root_inx: 6,
+        comm_inx: 7,
+        root_size: root_part?,
+        remote_size: remote_part?,
+        xlanguage
+    )
 }
 
 static SPECIAL_GENERATORS: phf::Map<&'static str, SpecialMessageSizeGenerator> = phf_map! {
     "Sendrecv" => generate_mess_size4sendrecv,
-    "Scatter" => generate_mess_size4scattergather,
-    "Iscatter" => generate_mess_size4scattergather,
-    "Gather" => generate_mess_size4scattergather,
-    "Igather" => generate_mess_size4scattergather,
+    "Scatter" => generate_mess_size4scatter,
+    "Iscatter" => generate_mess_size4scatter,
+    "Gather" => generate_mess_size4gather,
+    "Igather" => generate_mess_size4gather,
 };
 
 /// Generates a string that contains C code for computing the size of an MPI message.

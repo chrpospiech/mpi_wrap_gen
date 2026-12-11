@@ -153,8 +153,8 @@ pub(crate) use mess_size;
 ///
 /// # Arguments
 /// * `call_info` - Information about the MPI call.
-/// * `root_inx` - Index of the root process in the MPI call arguments.
-/// * `comm_inx` - Index of the communicator in the MPI call arguments.
+/// * `root_inx`  - Index of the root process in the MPI call arguments.
+/// * `comm_inx`  - Index of the communicator in the MPI call arguments.
 /// * `xlanguage` - A tuple containing the target programming language and\
 ///   the underscore string for Fortran calls.
 ///
@@ -183,7 +183,6 @@ macro_rules! comm_partners {
                 PMPI_Comm_rank({comm}, &rank);\n\
                 if (rank == {root}) {{\n\
                 PMPI_Comm_size({comm}, &remote_size);\n\
-                remote_size -= 1;\n\
                 is_root = 1;\n\
                 }} else {{\n\
                 remote_size = 1;\n\
@@ -218,7 +217,6 @@ macro_rules! comm_partners {
                 if (rank == *{root}) {{\n\
                 MPI_Fint ierror_comm_size;\n\
                 pmpi_comm_size{underscore}({comm}, &remote_size, &ierror_comm_size);\n\
-                remote_size -= 1;\n\
                 is_root = 1;\n\
                 }} else {{\n\
                 remote_size = 1;\n\
@@ -233,3 +231,44 @@ macro_rules! comm_partners {
     };
 }
 pub(crate) use comm_partners;
+
+/// Macro creating a C code snippet for computing the message size in MPI
+/// collective communication operations with a root process.
+/// This macro first calls macrocomm_partners to determine the type of the
+/// MPI communicator (intra- or inter-communicator), whether the current process
+/// is the root, and the size of the remote group. From these data and the messages
+/// sizes for the root and remote processes, it computes the total message size.
+///
+/// # Arguments
+/// * `$mpi_call_info` - Information about the MPI call.
+/// * `$comm_inx`      - Index of the communicator argument.
+/// * `$root_inx`      - Index of the root argument.
+/// * `$root_size`     - Code snippet to compute the size of the root message.
+/// * `$remote_size`   - Code snippet to compute the size of the remote message.
+/// * `$xlanguage`     - Target language information.
+///
+macro_rules! one_to_many_mess_size {
+    ($mpi_call_info:ident, root_inx:$root_inx:expr,
+        comm_inx:$comm_inx:expr, root_size:$root_size:expr,
+        remote_size:$remote_size:expr, $xlanguage:ident) => {
+        {
+        let comm_part: anyhow::Result<String> = comm_partners!(
+        $mpi_call_info,
+        root_inx: $root_inx,
+        comm_inx: $comm_inx,
+        $xlanguage
+        );
+        Ok(format!(
+            "{}\n\
+            MPI_Count message_size = 0;\n\
+            if (is_root) {{\n\
+            {}\n\
+            }} else if (remote_size > 0) {{\n\
+            {}\n\
+            }}",
+            comm_part?, $root_size, $remote_size
+        ))
+        }
+    };
+}
+pub(crate) use one_to_many_mess_size;
