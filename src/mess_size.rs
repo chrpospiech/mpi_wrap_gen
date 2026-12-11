@@ -17,7 +17,7 @@
 // Author: Dr. Christoph Pospiech
 
 use crate::config::{Languages, XLanguage};
-use crate::macros::{comm_partners, mess_size, one_to_many_mess_size, var_name};
+use crate::macros::{mess_size, one_to_many_mess_size, var_name};
 use crate::mpi_calls::MpiCallInfo;
 use anyhow::Result;
 use phf::phf_map;
