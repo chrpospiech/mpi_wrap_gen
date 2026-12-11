@@ -183,6 +183,7 @@ macro_rules! comm_partners {
                 PMPI_Comm_rank({comm}, &rank);\n\
                 if (rank == {root}) {{\n\
                 PMPI_Comm_size({comm}, &remote_size);\n\
+                remote_size -= 1;\n\
                 is_root = 1;\n\
                 }} else {{\n\
                 remote_size = 1;\n\
@@ -217,6 +218,7 @@ macro_rules! comm_partners {
                 if (rank == *{root}) {{\n\
                 MPI_Fint ierror_comm_size;\n\
                 pmpi_comm_size{underscore}({comm}, &remote_size, &ierror_comm_size);\n\
+                remote_size -= 1;\n\
                 is_root = 1;\n\
                 }} else {{\n\
                 remote_size = 1;\n\
