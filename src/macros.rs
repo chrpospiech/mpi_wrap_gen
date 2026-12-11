@@ -57,13 +57,37 @@ macro_rules! var_name {
     };
     ($mpi_call_info:ident, $index:expr, $xlanguage:ident) => {
         if matches!($xlanguage.0, Languages::C) {
-            var_name!($mpi_call_info, $index).to_string()
+            $crate::macros::var_name!($mpi_call_info, $index).to_string()
         } else {
-            format!("*{}", var_name!($mpi_call_info, $index))
+            format!("*{}", $crate::macros::var_name!($mpi_call_info, $index))
         }
     };
 }
 pub(crate) use var_name;
+
+/// Helper macro for providing a language dependent int type.
+///
+/// # Arguments
+/// * `xlanguage` - An expression of type XLanguage.
+///
+/// # Returns
+/// A string representing the appropriate int type for the given language.
+///
+/// # Example
+/// ```no_run
+/// let xlanguage_var = create_xlanguage(Languages::C, 0);
+/// let int_type = int_type!(xlanguage_var);
+/// ```
+macro_rules! int_type {
+    ($xlanguage:ident) => {
+        if matches!($xlanguage.0, Languages::C) {
+            "int"
+        } else {
+            "MPI_Fint"
+        }
+    };
+}
+pub(crate) use int_type;
 
 /// Macro for creating a C code snippet to compute MPI message size.
 /// The first argument specifies how the message size variable should be declared
@@ -99,7 +123,7 @@ pub(crate) use var_name;
 /// let decl_or_update = "int message_size = ";
 /// let count_var = "count";
 /// let datatype_var = "datatype";
-/// let xlanguage_var = "xlanguage";
+/// let xlanguage_var = create_xlanguage(Languages::C, 0);
 /// let code = mess_size!(decl_or_update, count_var, datatype_var, xlanguage_var);
 /// ```
 ///
@@ -108,19 +132,21 @@ macro_rules! mess_size {
     ($decl_or_update:expr, $count:expr, $datatype:expr, $xlanguage:ident) => {
         if matches!($xlanguage.0, Languages::C) {
             Ok(format!(
-                "int {type}_size;\n\
+                "{int_type} {type}_size;\n\
                  PMPI_Type_size({type}, &{type}_size);\n\
                  {} (MPI_Count) {} * {type}_size;",
                 $decl_or_update, $count,
+                int_type = $crate::macros::int_type!($xlanguage),
                 type = $datatype
             ))
         } else {
             Ok(format!(
-                "MPI_Fint {type}_size;\n\
+                "{int_type} {type}_size;\n\
                  MPI_Fint ierror_{type}_size;\n\
                  pmpi_type_size{}({type}, &{type}_size, &ierror_{type}_size);\n\
                  {} (MPI_Count) *{} * {type}_size;",
                 $xlanguage.1, $decl_or_update, $count,
+                int_type = $crate::macros::int_type!($xlanguage),
                 type = $datatype
             ))
         }
@@ -129,10 +155,10 @@ macro_rules! mess_size {
     ($decl_or_update:expr, $mpi_call_info:ident,
         $count_inx:expr, datatype_inx:$datatype_inx:expr,
         $xlanguage:ident) => {
-        mess_size!(
+        $crate::macros::mess_size!(
             $decl_or_update,
-            var_name!($mpi_call_info, $count_inx),
-            var_name!($mpi_call_info, $datatype_inx),
+            $crate::macros::var_name!($mpi_call_info, $count_inx),
+            $crate::macros::var_name!($mpi_call_info, $datatype_inx),
             $xlanguage
         )
     };
@@ -190,8 +216,8 @@ macro_rules! comm_partners {
                 }}\n\
                 }}\n\
                 // End of intra-communicator code",
-                comm = var_name!($mpi_call_info, $comm_inx),
-                root = var_name!($mpi_call_info, $root_inx),
+                comm = $crate::macros::var_name!($mpi_call_info, $comm_inx),
+                root = $crate::macros::var_name!($mpi_call_info, $root_inx),
             ))
         } else {
             Ok(format!(
@@ -225,8 +251,8 @@ macro_rules! comm_partners {
                 }}\n\
                 }}\n\
                 // End of intra-communicator code",
-                comm = var_name!($mpi_call_info, $comm_inx),
-                root = var_name!($mpi_call_info, $root_inx),
+                comm = $crate::macros::var_name!($mpi_call_info, $comm_inx),
+                root = $crate::macros::var_name!($mpi_call_info, $root_inx),
                 underscore = $xlanguage.1,
             ))
         }
@@ -254,7 +280,7 @@ macro_rules! one_to_many_mess_size {
         comm_inx:$comm_inx:expr, root_size:$root_size:expr,
         remote_size:$remote_size:expr, $xlanguage:ident) => {
         {
-        let comm_part: anyhow::Result<String> = comm_partners!(
+        let comm_part: anyhow::Result<String> = $crate::macros::comm_partners!(
         $mpi_call_info,
         root_inx: $root_inx,
         comm_inx: $comm_inx,
