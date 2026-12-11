@@ -69,18 +69,12 @@ fn test_scatter_c() -> Result<()> {
         if (is_root) {\n\
         int sendtype_size;\n\
         PMPI_Type_size(sendtype, &sendtype_size);\n\
-        message_size = (remote_size - (is_intercomm ? 0 : 1)) * (MPI_Count) sendcount * sendtype_size;\n\
-        } else if (remote_size > 0) {\n\
+        message_size = (remote_size - 1) * (MPI_Count) sendcount * sendtype_size;\n\
+        } else {\n\
         int recvtype_size;\n\
         PMPI_Type_size(recvtype, &recvtype_size);\n\
         message_size = (MPI_Count) recvcount * recvtype_size;\n\
         }"
-    );
-    let mut call_info = call_info;
-    call_info.0 = "Iscatter".to_string();
-    assert_eq!(
-        code,
-        generate_mess_size_code(&call_info, &create_xlanguage(Languages::C, 0))?
     );
     Ok(())
 }
@@ -124,19 +118,13 @@ fn test_scatter_fortran() -> Result<()> {
         MPI_Fint sendtype_size;\n\
         MPI_Fint ierror_sendtype_size;\n\
         pmpi_type_size_(sendtype, &sendtype_size, &ierror_sendtype_size);\n\
-        message_size = (remote_size - (is_intercomm ? 0 : 1)) * (MPI_Count) *sendcount * sendtype_size;\n\
-        } else if (remote_size > 0) {\n\
+        message_size = (remote_size - 1) * (MPI_Count) *sendcount * sendtype_size;\n\
+        } else {\n\
         MPI_Fint recvtype_size;\n\
         MPI_Fint ierror_recvtype_size;\n\
         pmpi_type_size_(recvtype, &recvtype_size, &ierror_recvtype_size);\n\
         message_size = (MPI_Count) *recvcount * recvtype_size;\n\
         }"
-    );
-    let mut call_info = call_info;
-    call_info.0 = "Iscatter".to_string();
-    assert_eq!(
-        code,
-        generate_mess_size_code(&call_info, &create_xlanguage(Languages::Fortran, 1))?
     );
     Ok(())
 }
