@@ -29,10 +29,12 @@ fn test_var_name_macro() -> Result<()> {
             "const void* buf".to_string(),
             "int count".to_string(),
             "MPI_Datatype datatype".to_string(),
+            "const int counts[]".to_string(),
         ],
     );
     let variable_name = var_name!(call_info, 1);
     assert_eq!(variable_name, "count");
+    assert_eq!(var_name!(call_info, 3), "counts");
     Ok(())
 }
 
@@ -106,6 +108,48 @@ fn test_mess_size_macro_ext_c() -> Result<()> {
         "int type_size;\n\
         PMPI_Type_size(type, &type_size);\n\
         MPI_Count message_size = (MPI_Count) count * type_size;"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_mess_size_macro_vec_c() -> Result<()> {
+    let call_info: &MpiCallInfo = &(
+        "Scatterv".to_string(),
+        vec![
+            "const void* sendbuf".to_string(),
+            "const int sendcounts[]".to_string(),
+            "const int displs[]".to_string(),
+            "MPI_Datatype sendtype".to_string(),
+            "void* recvbuf".to_string(),
+            "int recvcount".to_string(),
+            "MPI_Datatype recvtype".to_string(),
+            "int root".to_string(),
+            "MPI_Comm comm".to_string(),
+        ],
+    );
+    let xlanguage = create_xlanguage(Languages::C, 0);
+    let result: Result<String> = mess_size!(
+        "MPI_Count message_size =",
+        call_info,
+        count_array_inx:1, datatype_inx:3,
+        xlanguage
+    );
+    assert!(result.is_ok());
+    let result_str = &result.unwrap();
+    assert_eq!(
+        result_str,
+        "MPI_Count total_count = 0;\n\
+         for (int i = 0; i < remote_size; i++) {\n\
+             total_count += sendcounts[i];\n\
+         }\n\
+         if (!is_intercomm) {\n\
+             total_count += sendcounts[remote_size];\n\
+             total_count -= sendcounts[my_rank];\n\
+         }\n\
+        int sendtype_size;\n\
+        PMPI_Type_size(sendtype, &sendtype_size);\n\
+        MPI_Count message_size = (MPI_Count) total_count * sendtype_size;"
     );
     Ok(())
 }
