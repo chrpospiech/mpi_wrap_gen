@@ -17,9 +17,33 @@
 // Author: Dr. Christoph Pospiech
 
 use crate::config::{create_xlanguage, Languages};
-use crate::macros::{comm_partners, mess_size, var_name};
+use crate::macros::{comm_partners, mess_size, strip_type_info, var_name};
 use crate::mpi_calls::MpiCallInfo;
 use anyhow::Result;
+
+#[test]
+fn test_strip_type_info_macro() -> Result<()> {
+    for (declaration, expected) in [
+        ("int count", "count"),
+        ("const void* buf", "buf"),
+        ("char **argv", "argv"),
+        ("const int counts[]", "counts"),
+        ("int **values[2][ 3 ]", "values"),
+    ] {
+        assert_eq!(strip_type_info!(declaration)?, expected);
+    }
+    Ok(())
+}
+
+#[test]
+fn test_strip_type_info_macro_missing_name() {
+    for declaration in ["", "   ", "[2]", "*"] {
+        let error = strip_type_info!(declaration).unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("failed to extract variable name"));
+    }
+}
 
 #[test]
 fn test_var_name_macro() -> Result<()> {
@@ -30,11 +54,13 @@ fn test_var_name_macro() -> Result<()> {
             "int count".to_string(),
             "MPI_Datatype datatype".to_string(),
             "const int counts[]".to_string(),
+            "char **names[2][3]".to_string(),
         ],
     );
     let variable_name = var_name!(call_info, 1);
     assert_eq!(variable_name, "count");
     assert_eq!(var_name!(call_info, 3), "counts");
+    assert_eq!(var_name!(call_info, 4), "names");
     Ok(())
 }
 
