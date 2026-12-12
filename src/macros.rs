@@ -36,6 +36,7 @@ macro_rules! strip_type_info {
             .map_or(declaration, |(before, _)| before);
         before_array
             .split_whitespace()
+            .skip(1)
             .last()
             .map(|name| name.trim_start_matches('*'))
             .filter(|name| !name.is_empty())
