@@ -207,6 +207,10 @@ macro_rules! mess_size {
             $xlanguage
         )
     };
+    // Count is no longer be a scalar value but the variable is a pointer
+    // to the first element of an array. This code snippet assumes that an earlier call
+    // to macro `comm_partners` has computed the values of `remote_size`, `is_intercomm`,
+    // and `my_rank`.
 }
 pub(crate) use mess_size;
 
@@ -237,6 +241,7 @@ macro_rules! comm_partners {
         let root = $crate::macros::var_name!($mpi_call_info, $root_inx, $xlanguage);
         Ok(format!(
             "{int_type} remote_size = 0;\n\
+                {int_type} my_rank = 0;\n\
                 {int_type} is_root = 0;\n\
                 {int_type} is_intercomm;\n\
                 {comm_test_inter};\n\
@@ -250,9 +255,8 @@ macro_rules! comm_partners {
                 // End of inter-communicator code\n\
                 }} else {{\n\
                 // Intra-communicator code\n\
-                {int_type} rank;\n\
                 {comm_rank};\n\
-                if (rank == {root}) {{\n\
+                if (my_rank == {root}) {{\n\
                 {comm_size};\n\
                 remote_size -= 1;\n\
                 is_root = 1;\n\
@@ -277,7 +281,7 @@ macro_rules! comm_partners {
             comm_rank = $crate::macros::mpi_call!(
                 comm_rank,
                 $crate::macros::var_name!($mpi_call_info, $comm_inx),
-                "rank",
+                "my_rank",
                 $xlanguage
             ),
             comm_size = $crate::macros::mpi_call!(

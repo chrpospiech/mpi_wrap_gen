@@ -166,6 +166,7 @@ fn test_comm_partners_macro_c() -> Result<()> {
     assert!(result.is_ok());
     let result_str = &result.unwrap();
     let expected_str = "int remote_size = 0;\n\
+        int my_rank = 0;\n\
         int is_root = 0;\n\
         int is_intercomm;\n\
         PMPI_Comm_test_inter(comm, &is_intercomm);\n\
@@ -179,9 +180,8 @@ fn test_comm_partners_macro_c() -> Result<()> {
         // End of inter-communicator code\n\
         } else {\n\
         // Intra-communicator code\n\
-        int rank;\n\
-        PMPI_Comm_rank(comm, &rank);\n\
-        if (rank == root) {\n\
+        PMPI_Comm_rank(comm, &my_rank);\n\
+        if (my_rank == root) {\n\
         PMPI_Comm_size(comm, &remote_size);\n\
         remote_size -= 1;\n\
         is_root = 1;\n\
@@ -219,6 +219,7 @@ fn test_comm_partners_macro_f() -> Result<()> {
     assert!(result.is_ok());
     let result_str = &result.unwrap();
     let expected_str = "MPI_Fint remote_size = 0;\n\
+        MPI_Fint my_rank = 0;\n\
         MPI_Fint is_root = 0;\n\
         MPI_Fint is_intercomm;\n\
         MPI_Fint ierror_is_intercomm;\n\
@@ -234,10 +235,9 @@ fn test_comm_partners_macro_f() -> Result<()> {
         // End of inter-communicator code\n\
         } else {\n\
         // Intra-communicator code\n\
-        MPI_Fint rank;\n\
-        MPI_Fint ierror_rank;\n\
-        pmpi_comm_rank_(comm, &rank, &ierror_rank);\n\
-        if (rank == *root) {\n\
+        MPI_Fint ierror_my_rank;\n\
+        pmpi_comm_rank_(comm, &my_rank, &ierror_my_rank);\n\
+        if (my_rank == *root) {\n\
         MPI_Fint ierror_remote_size;\n\
         pmpi_comm_size_(comm, &remote_size, &ierror_remote_size);\n\
         remote_size -= 1;\n\
