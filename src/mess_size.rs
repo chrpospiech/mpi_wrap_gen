@@ -38,6 +38,9 @@ mod gather;
 #[cfg(test)]
 mod scatterv;
 
+#[cfg(test)]
+mod gatherv;
+
 /// Type alias for a function pointer that generates message size code for a specific MPI call.
 /// This is used by [`SPECIAL_GENERATORS`] to override the default message size computation
 /// in [`generate_mess_size_code`] for MPI calls whose message size can't be derived by the
@@ -180,12 +183,38 @@ fn generate_mess_size4scatterv(call_info: &MpiCallInfo, xlanguage: &XLanguage) -
     )
 }
 
+/// [`SpecialMessageSizeGenerator`] for MPI_Gatherv.
+fn generate_mess_size4gatherv(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
+    let root_part: Result<String> = mess_size!(
+        "message_size =",
+        call_info,
+        count_array_inx:4, datatype_inx:6,
+        xlanguage
+    );
+    let remote_part: Result<String> = mess_size!(
+        "message_size = remote_size *",
+        call_info,
+        1, datatype_inx:2,
+        xlanguage
+    );
+    one_to_many_mess_size!(
+        call_info,
+        root_inx: 7,
+        comm_inx: 8,
+        root_size: root_part?,
+        remote_size: remote_part?,
+        xlanguage
+    )
+}
+
 static SPECIAL_GENERATORS: phf::Map<&'static str, SpecialMessageSizeGenerator> = phf_map! {
     "Sendrecv" => generate_mess_size4sendrecv,
     "Scatter" => generate_mess_size4scatter,
     "Iscatter" => generate_mess_size4scatter,
     "Gather" => generate_mess_size4gather,
     "Igather" => generate_mess_size4gather,
+    "Gatherv" => generate_mess_size4gatherv,
+    "Igatherv" => generate_mess_size4gatherv,
     "Scatterv" => generate_mess_size4scatterv,
     "Iscatterv" => generate_mess_size4scatterv,
 };
