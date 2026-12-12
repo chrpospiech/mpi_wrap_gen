@@ -42,6 +42,26 @@ fn format_mpi_call_handles_c_complex_parameter_list() -> Result<()> {
 }
 
 #[test]
+fn format_mpi_call_handles_multiple_pointers_and_array_dimensions() -> Result<()> {
+    let call_info: MpiCallInfo = (
+        "Example".to_string(),
+        vec!["int **values[2][ 3 ]".to_string(), "void".to_string()],
+    );
+
+    let formatted = format_mpi_call(&call_info, &create_xlanguage(Languages::C, 0))?;
+
+    assert_eq!(formatted, "MPI_Example(values)");
+    Ok(())
+}
+
+#[test]
+fn format_mpi_call_rejects_missing_parameter_name() {
+    let call_info: MpiCallInfo = ("Example".to_string(), vec!["  ".to_string()]);
+
+    assert!(format_mpi_call(&call_info, &create_xlanguage(Languages::C, 0)).is_err());
+}
+
+#[test]
 fn format_mpi_call_handles_empty_parameter_list_for_fortran() -> Result<()> {
     let call_info: MpiCallInfo = ("Barrier".to_string(), vec![]);
 

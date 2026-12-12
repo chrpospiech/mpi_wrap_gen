@@ -17,6 +17,7 @@
 // Author: Dr. Christoph Pospiech
 
 use crate::config::{Languages, XLanguage};
+use crate::macros::strip_type_info;
 use crate::mpi_calls::{c_data_types_regex, MpiCallInfo};
 use anyhow::{bail, Result};
 use regex::Regex;
@@ -295,23 +296,11 @@ pub fn format_mpi_call(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result
     if let Languages::Fortran = xlanguage.0 {
         ext_params.extend(format_mpi_extension_arguments_fortran(call_info)?);
     }
-    let pointer_re = r"(\*+|)".to_string();
-    let identifier_re = r"(\w+)".to_string();
-    let array_re = r"(?:(?:\[[^\]]*\])*)".to_string();
-    let param_re = Regex::new(&format!(
-        r".*\s+{}{}{}$",
-        pointer_re, identifier_re, array_re
-    ))?;
     let extended_params = ext_params
         .iter()
         .filter(|arg| arg.trim() != "void")
-        .map(|arg| -> Result<String> {
-            let caps = param_re
-                .captures(arg)
-                .ok_or_else(|| anyhow::anyhow!("failed to parse parameter: {}", arg))?;
-            Ok(caps[2].to_string())
-        })
-        .collect::<Result<Vec<String>>>()?
+        .map(|arg| strip_type_info!(arg))
+        .collect::<Result<Vec<_>>>()?
         .join(", ");
     let call_name = match xlanguage.0 {
         Languages::C => format!("MPI_{}", call_info.0),

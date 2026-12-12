@@ -19,6 +19,37 @@
 #[cfg(test)]
 mod macro_tests;
 
+/// Helper macro that strips the type information from a parameter declaration string and
+/// returns the variable name.
+///
+/// # Arguments
+/// * `declaration` - A string representing the parameter declaration, e.g., "const void* buf".
+///
+/// # Returns
+/// A `Result` containing the extracted variable name, or an error if no name is found.
+///
+macro_rules! strip_type_info {
+    ($declaration:expr) => {{
+        let declaration: &str = &$declaration;
+        let before_array = declaration
+            .split_once('[')
+            .map_or(declaration, |(before, _)| before);
+        before_array
+            .split_whitespace()
+            .skip(1)
+            .last()
+            .map(|name| name.trim_start_matches('*'))
+            .filter(|name| !name.is_empty())
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "failed to extract variable name from declaration: {:?}",
+                    declaration
+                )
+            })
+    }};
+}
+pub(crate) use strip_type_info;
+
 /// Macro for extracting the variable name from a parameter declaration string.
 /// It takes a name of a variable of type `MpiCallInfo` and a position in the parameter list,
 /// and returns the variable name as a reference to str.
@@ -53,8 +84,7 @@ mod macro_tests;
 ///
 macro_rules! var_name {
     ($mpi_call_info:ident, $index:expr) => {{
-        let name = $mpi_call_info.1[$index].split_whitespace().last().unwrap();
-        name.strip_suffix("[]").unwrap_or(name)
+        $crate::macros::strip_type_info!($mpi_call_info.1[$index])?
     }};
     ($mpi_call_info:ident, $index:expr, $xlanguage:ident) => {
         if matches!($xlanguage.0, Languages::C) {
