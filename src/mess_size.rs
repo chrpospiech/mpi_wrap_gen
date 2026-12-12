@@ -36,6 +36,9 @@ mod scatter;
 mod gather;
 
 #[cfg(test)]
+mod bcast;
+
+#[cfg(test)]
 mod scatterv;
 
 #[cfg(test)]
@@ -108,6 +111,24 @@ fn generate_mess_size4sendrecv(call_info: &MpiCallInfo, xlanguage: &XLanguage) -
         {}\n\
         }}",
         dest_var, send_part?, source_var, recv_part?
+    ))
+}
+
+/// [`SpecialMessageSizeGenerator`] for MPI_Bcast.
+/// All ranks have the same message size except for those with MPI_PROC_NULL as the root.
+fn generate_mess_size4bcast(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
+    Ok(format!(
+        "MPI_Count message_size = 0;\n\
+        if ({} != MPI_PROC_NULL) {{\n\
+        {}
+        }}",
+        var_name!(call_info, 3, xlanguage),
+        mess_size!(
+            "message_size = ",
+            call_info,
+            1, datatype_inx:2,
+            xlanguage
+        )?
     ))
 }
 
@@ -208,6 +229,8 @@ fn generate_mess_size4gatherv(call_info: &MpiCallInfo, xlanguage: &XLanguage) ->
 }
 
 static SPECIAL_GENERATORS: phf::Map<&'static str, SpecialMessageSizeGenerator> = phf_map! {
+    "Bcast" => generate_mess_size4bcast,
+    "Ibcast" => generate_mess_size4bcast,
     "Sendrecv" => generate_mess_size4sendrecv,
     "Scatter" => generate_mess_size4scatter,
     "Iscatter" => generate_mess_size4scatter,

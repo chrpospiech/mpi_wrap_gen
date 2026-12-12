@@ -210,7 +210,7 @@ pub(crate) use mpi_call;
 macro_rules! mess_size {
     // Count and datatype based message size computation for MPI calls.
     ($decl_or_update:expr, $count:expr, $datatype:expr, $xlanguage:ident) => {
-        Ok(format!(
+        Ok::<String, anyhow::Error>(format!(
             "{int_type} {type}_size;\n\
              {mpi_call};\n\
              {} (MPI_Count) {count} * {type}_size;",
