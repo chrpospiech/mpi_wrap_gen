@@ -52,9 +52,10 @@ mod macro_tests;
 /// ```
 ///
 macro_rules! var_name {
-    ($mpi_call_info:ident, $index:expr) => {
-        $mpi_call_info.1[$index].split_whitespace().last().unwrap()
-    };
+    ($mpi_call_info:ident, $index:expr) => {{
+        let name = $mpi_call_info.1[$index].split_whitespace().last().unwrap();
+        name.strip_suffix("[]").unwrap_or(name)
+    }};
     ($mpi_call_info:ident, $index:expr, $xlanguage:ident) => {
         if matches!($xlanguage.0, Languages::C) {
             $crate::macros::var_name!($mpi_call_info, $index).to_string()
@@ -141,7 +142,7 @@ pub(crate) use mpi_call;
 /// some thing like `"int message_size = "` or `"message_size += "`.
 /// The last argument is an expression of type XLanguage.
 ///
-/// There are two forms:
+/// There are three forms:
 /// * `mess_size!(decl_or_update, count, datatype, xlanguage)` - `count` and
 ///   `datatype` are expressions evaluating to the variable names of the count
 ///   and datatype parameters, respectively.
@@ -149,6 +150,9 @@ pub(crate) use mpi_call;
 ///   `count` and `datatype` variable names are extracted from `mpi_call_info`
 ///   via [`var_name!`] using the given argument indices. The literal token
 ///   `datatype_inx:` is required to disambiguate the two index expressions.
+/// * `mess_size!(decl_or_update, mpi_call_info, count_array_inx:count_array_inx,
+///   datatype_inx:datatype_inx, xlanguage)` - `count_array_inx` is the argument index
+///   of the count array parameter in `mpi_call_info`.
 ///
 /// # Arguments
 /// * `decl_or_update` - A string specifying how the message size variable
@@ -207,6 +211,39 @@ macro_rules! mess_size {
             $xlanguage
         )
     };
+    // Count is no longer be a scalar value but the variable is a pointer
+    // to the first element of an array. This code snippet assumes that an earlier call
+    // to macro `comm_partners` has computed the values of `remote_size`, `is_intercomm`,
+    // and `my_rank`.
+    ($decl_or_update:expr, $mpi_call_info:ident,
+        count_array_inx:$count_inx:expr, datatype_inx:$datatype_inx:expr,
+        $xlanguage:ident) => {{
+            let datatype = $crate::macros::var_name!($mpi_call_info, $datatype_inx);
+            let count = $crate::macros::var_name!($mpi_call_info, $count_inx);
+        Ok(format!(
+            "MPI_Count total_count = 0;\n\
+             for (int i = 0; i < remote_size; i++) {{\n\
+                 total_count += {count}[i];\n\
+             }}\n\
+             if (!is_intercomm) {{\n\
+                 total_count += {count}[remote_size];\n\
+                 total_count -= {count}[my_rank];\n\
+             }}\n\
+             {int_type} {type}_size;\n\
+             {mpi_call};\n\
+             {} (MPI_Count) total_count * {type}_size;",
+            $decl_or_update,
+            int_type = $crate::macros::int_type!($xlanguage),
+            mpi_call = $crate::macros::mpi_call!(
+                type_size,
+                datatype,
+                format!("{}_size", datatype),
+                $xlanguage
+            ),
+            count = count,
+            type = datatype
+        ))
+    }};
 }
 pub(crate) use mess_size;
 
@@ -237,6 +274,7 @@ macro_rules! comm_partners {
         let root = $crate::macros::var_name!($mpi_call_info, $root_inx, $xlanguage);
         Ok(format!(
             "{int_type} remote_size = 0;\n\
+                {int_type} my_rank = 0;\n\
                 {int_type} is_root = 0;\n\
                 {int_type} is_intercomm;\n\
                 {comm_test_inter};\n\
@@ -250,9 +288,8 @@ macro_rules! comm_partners {
                 // End of inter-communicator code\n\
                 }} else {{\n\
                 // Intra-communicator code\n\
-                {int_type} rank;\n\
                 {comm_rank};\n\
-                if (rank == {root}) {{\n\
+                if (my_rank == {root}) {{\n\
                 {comm_size};\n\
                 remote_size -= 1;\n\
                 is_root = 1;\n\
@@ -277,7 +314,7 @@ macro_rules! comm_partners {
             comm_rank = $crate::macros::mpi_call!(
                 comm_rank,
                 $crate::macros::var_name!($mpi_call_info, $comm_inx),
-                "rank",
+                "my_rank",
                 $xlanguage
             ),
             comm_size = $crate::macros::mpi_call!(
