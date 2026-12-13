@@ -39,6 +39,12 @@ mod gather;
 mod bcast;
 
 #[cfg(test)]
+mod reduce;
+
+#[cfg(test)]
+mod allreduce;
+
+#[cfg(test)]
 mod scatterv;
 
 #[cfg(test)]
@@ -70,10 +76,11 @@ mod gatherv;
 ///   and add its contribution after receiving. Hence all message sizes are identical, safe for the
 ///   MPI ranks in an inter-communicator not participating in the reduction operation.
 /// - For `MPI_Allreduce`, the message size computation is similar to `MPI_Reduce`, but all processes
-///   contribute and receive the result. Hence, all message sizes are identical to the sum of contribution
-///   and result. There is again an exception for MPI ranks in an inter-communicator not participating
-///   in the reduction operation.
-/// - `MPI_Reduce_scatter` is handled as a combination of `MPI_Reduce` and `MPI_Scatter`.
+///   contribute to and receive the result. Hence, all message sizes are twice the message size of
+///   the result of the reduction operation. In case of an inter-communicator, there are two groups
+///   of processes, and the result of the reduction of group A is sent to group B and vice versa.
+///   However, as there is only one pair of parameters for count and datatype, the message size is
+///   computed based on this single pair, even for inter-communicators.
 ///
 /// # Arguments
 /// * `call_info` - Information about the MPI call.
@@ -127,6 +134,39 @@ fn generate_mess_size4bcast(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> R
             "message_size = ",
             call_info,
             1, datatype_inx:2,
+            xlanguage
+        )?
+    ))
+}
+
+/// [`SpecialMessageSizeGenerator`] for MPI_Reduce.
+/// Almost the same as for MPI_Bcast, safe for the index of the root parameter
+/// and count and datatype indices.
+fn generate_mess_size4reduce(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
+    Ok(format!(
+        "MPI_Count message_size = 0;\n\
+        if ({} != MPI_PROC_NULL) {{\n\
+        {}
+        }}",
+        var_name!(call_info, 5, xlanguage),
+        mess_size!(
+            "message_size = ",
+            call_info,
+            2, datatype_inx:3,
+            xlanguage
+        )?
+    ))
+}
+
+/// [`SpecialMessageSizeGenerator`] for MPI_Allreduce.
+fn generate_mess_size4allreduce(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
+    Ok(format!(
+        "MPI_Count message_size = 0;\n\
+        {}",
+        mess_size!(
+            "message_size = 2 *",
+            call_info,
+            2, datatype_inx:3,
             xlanguage
         )?
     ))
@@ -240,6 +280,10 @@ static SPECIAL_GENERATORS: phf::Map<&'static str, SpecialMessageSizeGenerator> =
     "Igatherv" => generate_mess_size4gatherv,
     "Scatterv" => generate_mess_size4scatterv,
     "Iscatterv" => generate_mess_size4scatterv,
+    "Reduce" => generate_mess_size4reduce,
+    "Ireduce" => generate_mess_size4reduce,
+    "Allreduce" => generate_mess_size4allreduce,
+    "Iallreduce" => generate_mess_size4allreduce,
 };
 
 /// Generates a string that contains C code for computing the size of an MPI message.
