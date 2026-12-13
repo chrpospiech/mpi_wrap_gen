@@ -60,21 +60,26 @@ mod gatherv;
 /// - Depending on the specific MPI implementation, the actual communication pattern
 ///   may differ, but this cannot be determined from the MPI call alone. Hence, the message size
 ///   computation relies on the standard communication pattern described by the MPI standard.
-/// - For most of these MPI calls, the MPI standard provides a description of the communication
-///   pattern by elementary send and receive operations. The message size to be computed is
-///   the sum of the message sizes of all such operations on the current MPI rank.
-///   For `MPI_Scatter`, `MPI_Iscatter`, `MPI_Gather`, and `MPI_Igather`, the root's
-///   self-transfer is excluded, even without `MPI_IN_PLACE`. `MPI_Sendrecv` excludes
-///   only transfers involving `MPI_PROC_NULL`, not transfers to the calling rank.
 /// - For `MPI_Bcast`, it is assumed that there is one message leaving the root process and
 ///   being received by all remote processes in the communicator. The message size for all these
 ///   messages is considered to be the same. Only for inter-communicators, MPI ranks in the group
 ///   of the root process are not participating in the communication. For these ranks, the message
 ///   size is set to `0`.
 /// - For `MPI_reduce`, it is assumed that all remote processes provide their contribution to the
-///   reduction operation which is added up while in flight. The root process receives the result
-///   and add its contribution after receiving. Hence all message sizes are identical, safe for the
-///   MPI ranks in an inter-communicator not participating in the reduction operation.
+///   reduction operation which is added up while in flight. The root process receives the result.
+///   Hence all message sizes are identical, safe for the root process and the
+///   MPI ranks in an inter-communicator not participating in the reduction operation. Due to the
+///   reduction operation, the message size for the root process is twice of that of the other
+///   participating processes.
+/// - For most of the other MPI calls, the MPI standard provides a description of the communication
+///   pattern by elementary send and receive operations. The message size to be computed is
+///   the sum of the message sizes of all such operations on the current MPI rank.
+///   For `MPI_Scatter`, `MPI_Iscatter`, `MPI_Gather`, and `MPI_Igather`, the root's
+///   self-transfer is excluded, even without `MPI_IN_PLACE`. `MPI_Sendrecv` excludes
+///   only transfers involving `MPI_PROC_NULL`, not transfers to the calling rank.
+/// - For `MPI_Allxxx` there is no root process. All processes participate equally in the
+///   communication, and the message size is computed based on the sum of all send and receive
+///   operations for the current MPI rank.
 /// - For `MPI_Allreduce`, the message size computation is similar to `MPI_Reduce`, but all processes
 ///   contribute to and receive the result. Hence, all message sizes are twice the message size of
 ///   the result of the reduction operation. In case of an inter-communicator, there are two groups
@@ -269,9 +274,9 @@ fn generate_mess_size4gatherv(call_info: &MpiCallInfo, xlanguage: &XLanguage) ->
 }
 
 static SPECIAL_GENERATORS: phf::Map<&'static str, SpecialMessageSizeGenerator> = phf_map! {
+    "Sendrecv" => generate_mess_size4sendrecv,
     "Bcast" => generate_mess_size4bcast,
     "Ibcast" => generate_mess_size4bcast,
-    "Sendrecv" => generate_mess_size4sendrecv,
     "Scatter" => generate_mess_size4scatter,
     "Iscatter" => generate_mess_size4scatter,
     "Gather" => generate_mess_size4gather,
