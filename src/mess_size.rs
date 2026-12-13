@@ -76,7 +76,7 @@ mod gatherv;
 ///   and add its contribution after receiving. Hence all message sizes are identical, safe for the
 ///   MPI ranks in an inter-communicator not participating in the reduction operation.
 /// - For `MPI_Allreduce`, the message size computation is similar to `MPI_Reduce`, but all processes
-///   contribute to and receive the result. Hence, all message sizes are identical to message size of
+///   contribute to and receive the result. Hence, all message sizes are twice the message size of
 ///   the result of the reduction operation. In case of an inter-communicator, there are two groups
 ///   of processes, and the result of the reduction of group A is sent to group B and vice versa.
 ///   However, as there is only one pair of parameters for count and datatype, the message size is
