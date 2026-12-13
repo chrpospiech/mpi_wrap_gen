@@ -67,6 +67,7 @@ pub(crate) use strip_type_info;
 /// # Returns
 /// The name of the variable at the specified position, as a `&str` if `xlanguage`
 /// is not given, or as a `String` (prefixed with `*` for Fortran) if it is.
+/// Returns an error if the position is out of bounds or the declaration has no name.
 ///
 /// # Example
 /// ```no_run
@@ -84,7 +85,16 @@ pub(crate) use strip_type_info;
 ///
 macro_rules! var_name {
     ($mpi_call_info:ident, $index:expr) => {{
-        $crate::macros::strip_type_info!($mpi_call_info.1[$index])?
+        let index = $index;
+        let declaration = $mpi_call_info.1.get(index).ok_or_else(|| {
+            anyhow::anyhow!(
+                "argument index {} out of bounds for MPI call {} ({} arguments)",
+                index,
+                $mpi_call_info.0,
+                $mpi_call_info.1.len()
+            )
+        })?;
+        $crate::macros::strip_type_info!(declaration)?
     }};
     ($mpi_call_info:ident, $index:expr, $xlanguage:ident) => {
         if matches!($xlanguage.0, Languages::C) {

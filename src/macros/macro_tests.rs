@@ -81,6 +81,23 @@ fn test_var_name_macro_with_xlanguage() -> Result<()> {
 }
 
 #[test]
+fn test_var_name_macro_out_of_bounds() {
+    let call_info: MpiCallInfo = ("Send".to_string(), vec!["int count".to_string()]);
+    let get_name = || -> Result<&str> { Ok(var_name!(call_info, 1)) };
+    let error = get_name().unwrap_err().to_string();
+    assert!(error.contains("argument index 1"));
+    assert!(error.contains("Send"));
+    assert!(error.contains("1 arguments"));
+
+    let xlanguage = create_xlanguage(Languages::Fortran, 0);
+    let get_fortran_name = || -> Result<String> { Ok(var_name!(call_info, 1, xlanguage)) };
+    assert!(get_fortran_name()
+        .unwrap_err()
+        .to_string()
+        .contains("argument index 1"));
+}
+
+#[test]
 fn test_mess_size_macro_c() -> Result<()> {
     let call_info: &MpiCallInfo = &(
         "Send".to_string(),
