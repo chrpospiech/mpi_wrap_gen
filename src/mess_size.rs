@@ -39,6 +39,9 @@ mod gather;
 mod bcast;
 
 #[cfg(test)]
+mod reduce;
+
+#[cfg(test)]
 mod scatterv;
 
 #[cfg(test)]
@@ -127,6 +130,25 @@ fn generate_mess_size4bcast(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> R
             "message_size = ",
             call_info,
             1, datatype_inx:2,
+            xlanguage
+        )?
+    ))
+}
+
+/// [`SpecialMessageSizeGenerator`] for MPI_Reduce.
+/// Almost the same as for MPI_Bcast, safe for the index of the root parameter
+/// and count and datatype indices.
+fn generate_mess_size4reduce(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
+    Ok(format!(
+        "MPI_Count message_size = 0;\n\
+        if ({} != MPI_PROC_NULL) {{\n\
+        {}
+        }}",
+        var_name!(call_info, 5, xlanguage),
+        mess_size!(
+            "message_size = ",
+            call_info,
+            2, datatype_inx:3,
             xlanguage
         )?
     ))
@@ -240,6 +262,8 @@ static SPECIAL_GENERATORS: phf::Map<&'static str, SpecialMessageSizeGenerator> =
     "Igatherv" => generate_mess_size4gatherv,
     "Scatterv" => generate_mess_size4scatterv,
     "Iscatterv" => generate_mess_size4scatterv,
+    "Reduce" => generate_mess_size4reduce,
+    "Ireduce" => generate_mess_size4reduce,
 };
 
 /// Generates a string that contains C code for computing the size of an MPI message.
