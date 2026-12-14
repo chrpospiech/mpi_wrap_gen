@@ -317,10 +317,9 @@ macro_rules! comm_partners {
     ( $mpi_call_info:ident, root_inx:$root_inx:expr,
         comm_inx:$comm_inx:expr, $xlanguage:ident) => {{
         let root = $crate::macros::var_name!($mpi_call_info, $root_inx, $xlanguage);
-        Ok(format!(
+        Ok::<String, anyhow::Error>(format!(
             "{int_type} remote_size = 0;\n\
                 {int_type} my_rank = 0;\n\
-                {comm_rank};\n\
                 {int_type} is_root = 0;\n\
                 {int_type} is_intercomm;\n\
                 {comm_test_inter};\n\
@@ -334,6 +333,7 @@ macro_rules! comm_partners {
                 // End of inter-communicator code\n\
                 }} else {{\n\
                 // Intra-communicator code\n\
+                {comm_rank};\n\
                 if (my_rank == {root}) {{\n\
                 {comm_size};\n\
                 remote_size -= 1;\n\
@@ -372,18 +372,17 @@ macro_rules! comm_partners {
         ))
     }};
     ( $mpi_call_info:ident, comm_inx:$comm_inx:expr, $xlanguage:ident) => {
-        Ok(format!(
+        Ok::<String, anyhow::Error>(format!(
             "{int_type} remote_size = 0;\n\
                 {int_type} my_rank = 0;\n\
-                {comm_rank};\n\
                 {int_type} is_intercomm;\n\
                 {comm_test_inter};\n\
                 if (is_intercomm) {{\n\
                 {comm_remote_size};\n\
-                }}\n\
                 // End of inter-communicator code\n\
                 }} else {{\n\
                 // Intra-communicator code\n\
+                {comm_rank};\n\
                 {comm_size};\n\
                 remote_size -= 1;\n\
                 }}\n\
