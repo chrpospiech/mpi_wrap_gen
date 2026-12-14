@@ -43,9 +43,26 @@ fn test_allreduce_c() -> Result<()> {
             code,
             concat!(
                 "MPI_Count message_size = 0;\n",
+                "int remote_size = 0;\n",
+                "int my_rank = 0;\n",
+                "int is_intercomm;\n",
+                "PMPI_Comm_test_inter(comm, &is_intercomm);\n",
+                "if (is_intercomm) {\n",
+                "PMPI_Comm_remote_size(comm, &remote_size);\n",
+                "}\n",
+                "// End of inter-communicator code\n",
+                "} else {\n",
+                "// Intra-communicator code\n",
+                "PMPI_Comm_rank(comm, &my_rank);\n",
+                "PMPI_Comm_size(comm, &remote_size);\n",
+                "remote_size -= 1;\n",
+                "}\n",
+                "// End of intra-communicator code;\n",
+                "if (remote_size > 0) {\n",
                 "int datatype_size;\n",
                 "PMPI_Type_size(datatype, &datatype_size);\n",
-                "message_size = 2 * (MPI_Count) count * datatype_size;",
+                "message_size = 2 * (MPI_Count) count * datatype_size;\n",
+                "}"
             )
         );
     }
@@ -61,10 +78,31 @@ fn test_allreduce_fortran() -> Result<()> {
             code,
             concat!(
                 "MPI_Count message_size = 0;\n",
+                "MPI_Fint remote_size = 0;\n",
+                "MPI_Fint my_rank = 0;\n",
+                "MPI_Fint is_intercomm;\n",
+                "MPI_Fint ierror_is_intercomm;\n",
+                "pmpi_comm_test_inter_(comm, &is_intercomm, &ierror_is_intercomm);\n",
+                "if (is_intercomm) {\n",
+                "MPI_Fint ierror_remote_size;\n",
+                "pmpi_comm_remote_size_(comm, &remote_size, &ierror_remote_size);\n",
+                "}\n",
+                "// End of inter-communicator code\n",
+                "} else {\n",
+                "// Intra-communicator code\n",
+                "MPI_Fint ierror_my_rank;\n",
+                "pmpi_comm_rank_(comm, &my_rank, &ierror_my_rank);\n",
+                "MPI_Fint ierror_remote_size;\n",
+                "pmpi_comm_size_(comm, &remote_size, &ierror_remote_size);\n",
+                "remote_size -= 1;\n",
+                "}\n",
+                "// End of intra-communicator code;\n",
+                "if (remote_size > 0) {\n",
                 "MPI_Fint datatype_size;\n",
                 "MPI_Fint ierror_datatype_size;\n",
                 "pmpi_type_size_(datatype, &datatype_size, &ierror_datatype_size);\n",
-                "message_size = 2 * (MPI_Count) *count * datatype_size;",
+                "message_size = 2 * (MPI_Count) *count * datatype_size;\n",
+                "}"
             )
         );
     }
