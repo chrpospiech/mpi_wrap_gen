@@ -43,9 +43,13 @@ fn test_allreduce_c() -> Result<()> {
             code,
             concat!(
                 "MPI_Count message_size = 0;\n",
+                "int comm_size;\n",
+                "PMPI_Comm_size(comm, &comm_size);\n",
+                "if (comm_size > 1) {\n",
                 "int datatype_size;\n",
                 "PMPI_Type_size(datatype, &datatype_size);\n",
-                "message_size = 2 * (MPI_Count) count * datatype_size;",
+                "message_size = 2 * (MPI_Count) count * datatype_size;\n",
+                "}"
             )
         );
     }
@@ -61,10 +65,15 @@ fn test_allreduce_fortran() -> Result<()> {
             code,
             concat!(
                 "MPI_Count message_size = 0;\n",
+                "MPI_Fint comm_size;\n",
+                "MPI_Fint ierror_comm_size;\n",
+                "pmpi_comm_size_(comm, &comm_size, &ierror_comm_size);\n",
+                "if (comm_size > 1) {\n",
                 "MPI_Fint datatype_size;\n",
                 "MPI_Fint ierror_datatype_size;\n",
                 "pmpi_type_size_(datatype, &datatype_size, &ierror_datatype_size);\n",
-                "message_size = 2 * (MPI_Count) *count * datatype_size;",
+                "message_size = 2 * (MPI_Count) *count * datatype_size;\n",
+                "}"
             )
         );
     }

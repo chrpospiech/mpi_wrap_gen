@@ -17,7 +17,7 @@
 // Author: Dr. Christoph Pospiech
 
 use crate::config::{Languages, XLanguage};
-use crate::macros::{mess_size, one_to_many_mess_size, var_name};
+use crate::macros::{int_type, mess_size, mpi_call, one_to_many_mess_size, var_name};
 use crate::mpi_calls::MpiCallInfo;
 use anyhow::Result;
 use phf::phf_map;
@@ -177,13 +177,19 @@ fn generate_mess_size4reduce(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> 
 fn generate_mess_size4allreduce(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
     Ok(format!(
         "MPI_Count message_size = 0;\n\
-        {}",
+        {int_type} comm_size;\n\
+        {mpi_call};\n\
+        if (comm_size > 1) {{\n\
+        {}\n\
+        }}",
         mess_size!(
             "message_size = 2 *",
             call_info,
             2, datatype_inx:3,
             xlanguage
-        )?
+        )?,
+        int_type = int_type!(xlanguage),
+        mpi_call = mpi_call!(comm_size, var_name!(call_info, 5), "comm_size", xlanguage),
     ))
 }
 
