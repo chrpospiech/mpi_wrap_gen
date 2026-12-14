@@ -379,7 +379,6 @@ macro_rules! comm_partners {
                 {comm_test_inter};\n\
                 if (is_intercomm) {{\n\
                 {comm_remote_size};\n\
-                }}\n\
                 // End of inter-communicator code\n\
                 }} else {{\n\
                 // Intra-communicator code\n\
