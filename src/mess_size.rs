@@ -17,7 +17,7 @@
 // Author: Dr. Christoph Pospiech
 
 use crate::config::{Languages, XLanguage};
-use crate::macros::{mess_size, one_to_many_mess_size, var_name};
+use crate::macros::{comm_partners, mess_size, one_to_many_mess_size, var_name};
 use crate::mpi_calls::MpiCallInfo;
 use anyhow::Result;
 use phf::phf_map;
@@ -59,7 +59,8 @@ mod gatherv;
 /// # Description
 /// - Depending on the specific MPI implementation, the actual communication pattern
 ///   may differ, but this cannot be determined from the MPI call alone. Hence, the message size
-///   computation relies on the standard communication pattern described by the MPI standard.
+///   computation relies on the standard communication pattern as described by the MPI standard.
+/// - `MPI_Sendrecv` excludes transfers involving `MPI_PROC_NULL`.
 /// - For `MPI_Bcast`, it is assumed that there is one message leaving the root process and
 ///   being received by all remote processes in the communicator. The message size for all these
 ///   messages is considered to be the same. Only for inter-communicators, MPI ranks in the group
@@ -71,22 +72,30 @@ mod gatherv;
 ///   intercommunicators, the root process only receives the result from the remote group.
 ///   Hence all message sizes are identical, safe for the MPI ranks in an inter-communicator not
 ///   participating in the reduction operation.
-/// - For most of the other MPI calls, the MPI standard provides a description of the communication
-///   pattern by elementary send and receive operations. The message size to be computed is
-///   the sum of the message sizes of all such operations on the current MPI rank.
-///   For `MPI_Scatter`, `MPI_Iscatter`, `MPI_Gather`, and `MPI_Igather`, the root's
-///   self-transfer is excluded, even without `MPI_IN_PLACE`.
-/// - `MPI_Sendrecv` excludes only transfers involving `MPI_PROC_NULL`, not transfers
-///   to the calling rank.
+/// - For most of the other collective MPI calls, the MPI standard provides a description of
+///   the communication pattern by elementary send and receive operations. The message size to
+///   be computed is the sum of the message sizes of all such operations on the current MPI rank.
+///   For `MPI_Scatter[v]`, `MPI_Iscatter[v]`, `MPI_Gather[v]`, and `MPI_Igather[v]`, the root's
+///   self-transfer is excluded from the message size computation, even without `MPI_IN_PLACE`.
 /// - For `MPI_Allxxx` there is no root process. All processes participate equally in the
-///   communication, and the message size is computed based on the sum of all send and receive
-///   operations for the current MPI rank.
-/// - For `MPI_Allreduce`, the message size computation is similar to `MPI_Reduce`, but all processes
-///   contribute to and receive the result. Hence, all message sizes are twice the message size of
+///   communication by sending out their own data and receiving the result of the operation.
+///   We have to check for the corner case of communicator size being 1, where no actual
+///   data exchange occurs.
+/// - For `MPI_Allreduce`, the message size computation is similar to `MPI_Reduce`, but all
+///   ranks contribute to and receive the result, provided there are at least two ranks.
+///   Hence, for more than one rank, all message sizes are twice the message size of
 ///   the result of the reduction operation. In case of an inter-communicator, there are two groups
 ///   of processes, and the result of the reduction of group A is sent to group B and vice versa.
-///   However, as there is only one pair of parameters for count and datatype, the message size is
-///   computed based on this single pair, even for inter-communicators.
+///   However, as there is only one pair of parameters for count and datatype, the message size
+///   is computed based on this single pair, even for inter-communicators. Even with group A and
+///   group B having only one process, the message size is still computed based on the single
+///   pair of parameters.
+/// - For `MPI_Allgather[v]`, each process has a message size component like the root in
+///   `MPI_Gather[v]`. For communicator size greater than 1, which includes inter-communicators,
+///   we have to add the contribution for sending out the own data to all other processes.
+/// - For MPI_Alltoall[v|w], the message size is computed as the sum of all send and receive
+///   operations, excluding self-transfers. For communicator-size 0, this guarantees that
+///   the message size is 0.
 ///
 /// # Arguments
 /// * `call_info` - Information about the MPI call.
@@ -168,13 +177,17 @@ fn generate_mess_size4reduce(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> 
 fn generate_mess_size4allreduce(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
     Ok(format!(
         "MPI_Count message_size = 0;\n\
-        {}",
+        {comm_part};\n\
+        if (remote_size > 0) {{\n\
+        {}\n\
+        }}",
         mess_size!(
             "message_size = 2 *",
             call_info,
             2, datatype_inx:3,
             xlanguage
-        )?
+        )?,
+        comm_part = comm_partners!(call_info, comm_inx: 5, xlanguage)?,
     ))
 }
 
