@@ -78,7 +78,7 @@ fn test_allgatherv_c() -> Result<()> {
                 "} else {\n",
                 "// For intra-communicator the additional part may not provide the\n",
                 "// correct data if MPI_IN_PLACE is used\n",
-                "message_size += recvcounts[my_rank]*recvtype_size;\n",
+                "message_size += (MPI_Count) recvcounts[my_rank]*recvtype_size;\n",
                 "}\n",
                 "}"
             )
@@ -135,7 +135,7 @@ fn test_allgatherv_fortran() -> Result<()> {
                 "} else {\n",
                 "// For intra-communicator the additional part may not provide the\n",
                 "// correct data if MPI_IN_PLACE is used\n",
-                "message_size += recvcounts[my_rank]*recvtype_size;\n",
+                "message_size += (MPI_Count) recvcounts[my_rank]*recvtype_size;\n",
                 "}\n",
                 "}"
             )
