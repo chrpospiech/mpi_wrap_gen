@@ -56,6 +56,9 @@ mod allgather;
 #[cfg(test)]
 mod allgatherv;
 
+#[cfg(test)]
+mod alltoall;
+
 /// Type alias for a function pointer that generates message size code for a specific MPI call.
 /// This is used by [`SPECIAL_GENERATORS`] to override the default message size computation
 /// in [`generate_mess_size_code`] for MPI calls whose message size can't be derived by the
@@ -344,6 +347,29 @@ fn generate_mess_size4allgatherv(call_info: &MpiCallInfo, xlanguage: &XLanguage)
     ))
 }
 
+/// [`SpecialMessageSizeGenerator`] for MPI_Alltoall.
+fn generate_mess_size4alltoall(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
+    Ok(format!(
+        "MPI_Count message_size = 0;\n\
+        {comm_part}\n\
+        {send_part}\n\
+        {recv_part}",
+        comm_part = comm_partners!(call_info, comm_inx: 6, xlanguage)?,
+        send_part = mess_size!(
+            "message_size += remote_size *",
+            call_info,
+            1, datatype_inx:2,
+            xlanguage
+        )?,
+        recv_part = mess_size!(
+            "message_size += remote_size *",
+            call_info,
+            4, datatype_inx:5,
+            xlanguage
+        )?,
+    ))
+}
+
 static SPECIAL_GENERATORS: phf::Map<&'static str, SpecialMessageSizeGenerator> = phf_map! {
     "Bcast" => generate_mess_size4bcast,
     "Ibcast" => generate_mess_size4bcast,
@@ -364,6 +390,8 @@ static SPECIAL_GENERATORS: phf::Map<&'static str, SpecialMessageSizeGenerator> =
     "Iallgather" => generate_mess_size4allgather,
     "Allgatherv" => generate_mess_size4allgatherv,
     "Iallgatherv" => generate_mess_size4allgatherv,
+    "Alltoall" => generate_mess_size4alltoall,
+    "Ialltoall" => generate_mess_size4alltoall,
 };
 
 /// Generates a string that contains C code for computing the size of an MPI message.
