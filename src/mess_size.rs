@@ -100,7 +100,7 @@ mod allgatherv;
 ///   `MPI_Gather[v]`. For communicator size greater than 1, which includes inter-communicators,
 ///   we have to add the contribution for sending out the own data to all other processes.
 /// - For MPI_Alltoall[v|w], the message size is computed as the sum of all send and receive
-///   operations, excluding self-transfers. For communicator-size 0, this guarantees that
+///   operations, excluding self-transfers. For communicator with size 1, this guarantees that
 ///   the message size is 0.
 ///
 /// # Arguments
@@ -297,7 +297,7 @@ fn generate_mess_size4gatherv(call_info: &MpiCallInfo, xlanguage: &XLanguage) ->
 fn generate_mess_size4allgather(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
     Ok(format!(
         "MPI_Count message_size = 0;\n\
-        {comm_part};\n\
+        {comm_part}\n\
         if (remote_size > 0) {{\n\
         {}\n\
         }}",
@@ -311,11 +311,11 @@ fn generate_mess_size4allgather(call_info: &MpiCallInfo, xlanguage: &XLanguage) 
     ))
 }
 
-/// [`SpecialMessageSizeGenerator`] for MPI_Allgather.
+/// [`SpecialMessageSizeGenerator`] for MPI_Allgatherv.
 fn generate_mess_size4allgatherv(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
     Ok(format!(
         "MPI_Count message_size = 0;\n\
-        {comm_part};\n\
+        {comm_part}\n\
         if (remote_size > 0) {{\n\
         {}\n\
         if (is_intercomm) {{\n\
