@@ -260,7 +260,7 @@ macro_rules! mess_size {
         $xlanguage:ident) => {{
             let datatype = $crate::macros::var_name!($mpi_call_info, $datatype_inx);
             let count = $crate::macros::var_name!($mpi_call_info, $count_inx);
-        Ok(format!(
+        Ok::<String, anyhow::Error>(format!(
             "MPI_Count total_count = 0;\n\
              for (int i = 0; i < remote_size; i++) {{\n\
                  total_count += {count}[i];\n\
