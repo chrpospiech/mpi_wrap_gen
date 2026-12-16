@@ -309,14 +309,28 @@ fn generate_mess_size4allgather(call_info: &MpiCallInfo, xlanguage: &XLanguage) 
         {comm_part}\n\
         if (remote_size > 0) {{\n\
         {}\n\
+        if ({sendbuf} != MPI_IN_PLACE) {{\n\
+        {additional_part}\n\
+        }} else {{\n\
+        message_size += (MPI_Count) {recv_count} * {recv_type}_size;\n\
+        }}\n\
         }}",
         mess_size!(
-            "message_size = (remote_size + 1) *",
+            "message_size = remote_size *",
             call_info,
             4, datatype_inx:5,
             xlanguage
         )?,
+        sendbuf = var_name!(call_info, 0),
+        additional_part = mess_size!(
+            "message_size +=",
+            call_info,
+            1, datatype_inx:2,
+            xlanguage
+        )?,
         comm_part = comm_partners!(call_info, comm_inx: 6, xlanguage)?,
+        recv_count = var_name!(call_info, 4, xlanguage),
+        recv_type = var_name!(call_info, 5)
     ))
 }
 
