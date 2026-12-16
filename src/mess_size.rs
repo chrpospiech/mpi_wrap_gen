@@ -69,7 +69,13 @@ mod alltoall;
 /// - Depending on the specific MPI implementation, the actual communication pattern
 ///   may differ, but this cannot be determined from the MPI call alone. Hence, the message size
 ///   computation relies on the standard communication pattern as described by the MPI standard.
-/// - `MPI_Sendrecv` excludes transfers involving `MPI_PROC_NULL`.
+/// - Self-transfers (where the sending and receiving rank are the same) are excluded from the
+///   message size computation, even without `MPI_IN_PLACE` being used. However, if `MPI_IN_PLACE`
+///   is placed in one of the send or receive buffers, the corresponding count and datatype values
+///   are ignored as described in the MPI standard. In this case, the message size is determined
+///   solely by the remaining count and datatype values.
+/// - For `MPI_Sendrecv`, the message size is computed for both the send and receive operations
+///   separately. Transfers involving `MPI_PROC_NULL` are excluded from the message size computation.
 /// - For `MPI_Bcast`, it is assumed that there is one message leaving the root process and
 ///   being received by all remote processes in the communicator. The message size for all these
 ///   messages is considered to be the same. Only for inter-communicators, MPI ranks in the group
@@ -77,15 +83,15 @@ mod alltoall;
 ///   size is set to `0`.
 /// - For `MPI_reduce`, it is assumed that all remote processes provide their contribution to the
 ///   reduction operation which is added up while in flight. The root process receives the result
-///   and add its contribution after receiving, at least when MPI_IN_PLACE is used. For
-///   intercommunicators, the root process only receives the result from the remote group.
+///   and add its contribution after receiving, avoiding the self-transfer.
+///   For intercommunicators, the root process only receives the result from the remote group.
 ///   Hence all message sizes are identical, safe for the MPI ranks in an inter-communicator not
 ///   participating in the reduction operation.
 /// - For most of the other collective MPI calls, the MPI standard provides a description of
 ///   the communication pattern by elementary send and receive operations. The message size to
 ///   be computed is the sum of the message sizes of all such operations on the current MPI rank.
 ///   For `MPI_Scatter[v]`, `MPI_Iscatter[v]`, `MPI_Gather[v]`, and `MPI_Igather[v]`, the root's
-///   self-transfer is excluded from the message size computation, even without `MPI_IN_PLACE`.
+///   self-transfer is excluded from the message size computation.
 /// - For `MPI_Allxxx` there is no root process. All processes participate equally in the
 ///   communication by sending out their own data and receiving the result of the operation.
 ///   We have to check for the corner case of communicator size being 1, where no actual
@@ -303,14 +309,28 @@ fn generate_mess_size4allgather(call_info: &MpiCallInfo, xlanguage: &XLanguage) 
         {comm_part}\n\
         if (remote_size > 0) {{\n\
         {}\n\
+        if ({sendbuf} != MPI_IN_PLACE) {{\n\
+        {additional_part}\n\
+        }} else {{\n\
+        message_size += (MPI_Count) {recv_count} * {recv_type}_size;\n\
+        }}\n\
         }}",
         mess_size!(
-            "message_size = (remote_size + 1) *",
+            "message_size = remote_size *",
             call_info,
             4, datatype_inx:5,
             xlanguage
         )?,
+        sendbuf = var_name!(call_info, 0),
+        additional_part = mess_size!(
+            "message_size +=",
+            call_info,
+            1, datatype_inx:2,
+            xlanguage
+        )?,
         comm_part = comm_partners!(call_info, comm_inx: 6, xlanguage)?,
+        recv_count = var_name!(call_info, 4, xlanguage),
+        recv_type = var_name!(call_info, 5)
     ))
 }
 
@@ -321,11 +341,9 @@ fn generate_mess_size4allgatherv(call_info: &MpiCallInfo, xlanguage: &XLanguage)
         {comm_part}\n\
         if (remote_size > 0) {{\n\
         {}\n\
-        if (is_intercomm) {{\n\
+        if ({sendbuf} != MPI_IN_PLACE) {{\n\
         {additional_part}\n\
         }} else {{\n\
-        // For intra-communicator the additional part may not provide the\n\
-        // correct data if MPI_IN_PLACE is used\n\
         message_size += (MPI_Count) {recv_counts}[my_rank]*{recv_type}_size;\n\
         }}\n\
         }}",
@@ -335,6 +353,7 @@ fn generate_mess_size4allgatherv(call_info: &MpiCallInfo, xlanguage: &XLanguage)
             count_array_inx:4, datatype_inx:6,
             xlanguage
         )?,
+        sendbuf = var_name!(call_info, 0),
         additional_part = mess_size!(
             "message_size +=",
             call_info,
@@ -352,19 +371,26 @@ fn generate_mess_size4alltoall(call_info: &MpiCallInfo, xlanguage: &XLanguage) -
     Ok(format!(
         "MPI_Count message_size = 0;\n\
         {comm_part}\n\
+        {recv_part}\n\
+        if ({sendbuf} != MPI_IN_PLACE) {{\n\
         {send_part}\n\
-        {recv_part}",
+        }} else {{\n\
+        message_size += remote_size * (MPI_Count) {recv_count} * {recv_type}_size;\n\
+        }}",
         comm_part = comm_partners!(call_info, comm_inx: 6, xlanguage)?,
-        send_part = mess_size!(
-            "message_size += remote_size *",
-            call_info,
-            1, datatype_inx:2,
-            xlanguage
-        )?,
         recv_part = mess_size!(
             "message_size += remote_size *",
             call_info,
             4, datatype_inx:5,
+            xlanguage
+        )?,
+        sendbuf = var_name!(call_info, 0),
+        recv_count = var_name!(call_info, 4, xlanguage),
+        recv_type = var_name!(call_info, 5),
+        send_part = mess_size!(
+            "message_size += remote_size *",
+            call_info,
+            1, datatype_inx:2,
             xlanguage
         )?,
     ))

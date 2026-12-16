@@ -58,12 +58,16 @@ fn test_alltoall_c() -> Result<()> {
                 "remote_size -= 1;\n",
                 "}\n",
                 "// End of intra-communicator code\n",
+                "int recvtype_size;\n",
+                "PMPI_Type_size(recvtype, &recvtype_size);\n",
+                "message_size += remote_size * (MPI_Count) recvcount * recvtype_size;\n",
+                "if (sendbuf != MPI_IN_PLACE) {\n",
                 "int sendtype_size;\n",
                 "PMPI_Type_size(sendtype, &sendtype_size);\n",
                 "message_size += remote_size * (MPI_Count) sendcount * sendtype_size;\n",
-                "int recvtype_size;\n",
-                "PMPI_Type_size(recvtype, &recvtype_size);\n",
-                "message_size += remote_size * (MPI_Count) recvcount * recvtype_size;",
+                "} else {\n",
+                "message_size += remote_size * (MPI_Count) recvcount * recvtype_size;\n",
+                "}",
             )
         );
     }
@@ -97,14 +101,18 @@ fn test_alltoall_fortran() -> Result<()> {
                 "remote_size -= 1;\n",
                 "}\n",
                 "// End of intra-communicator code\n",
+                "MPI_Fint recvtype_size;\n",
+                "MPI_Fint ierror_recvtype_size;\n",
+                "pmpi_type_size_(recvtype, &recvtype_size, &ierror_recvtype_size);\n",
+                "message_size += remote_size * (MPI_Count) *recvcount * recvtype_size;\n",
+                "if (sendbuf != MPI_IN_PLACE) {\n",
                 "MPI_Fint sendtype_size;\n",
                 "MPI_Fint ierror_sendtype_size;\n",
                 "pmpi_type_size_(sendtype, &sendtype_size, &ierror_sendtype_size);\n",
                 "message_size += remote_size * (MPI_Count) *sendcount * sendtype_size;\n",
-                "MPI_Fint recvtype_size;\n",
-                "MPI_Fint ierror_recvtype_size;\n",
-                "pmpi_type_size_(recvtype, &recvtype_size, &ierror_recvtype_size);\n",
-                "message_size += remote_size * (MPI_Count) *recvcount * recvtype_size;",
+                "} else {\n",
+                "message_size += remote_size * (MPI_Count) *recvcount * recvtype_size;\n",
+                "}",
             )
         );
     }

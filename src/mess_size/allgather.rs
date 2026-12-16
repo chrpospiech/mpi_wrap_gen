@@ -22,9 +22,9 @@ use crate::config::create_xlanguage;
 fn allgather_call_info(name: &str) -> MpiCallInfo {
     let mut parameters = vec![
         "const void* sendbuf".to_string(),
-        "void* recvbuf".to_string(),
         "int sendcount".to_string(),
         "MPI_Datatype sendtype".to_string(),
+        "void* recvbuf".to_string(),
         "int recvcount".to_string(),
         "MPI_Datatype recvtype".to_string(),
         "MPI_Comm comm".to_string(),
@@ -61,7 +61,14 @@ fn test_allgather_c() -> Result<()> {
                 "if (remote_size > 0) {\n",
                 "int recvtype_size;\n",
                 "PMPI_Type_size(recvtype, &recvtype_size);\n",
-                "message_size = (remote_size + 1) * (MPI_Count) recvcount * recvtype_size;\n",
+                "message_size = remote_size * (MPI_Count) recvcount * recvtype_size;\n",
+                "if (sendbuf != MPI_IN_PLACE) {\n",
+                "int sendtype_size;\n",
+                "PMPI_Type_size(sendtype, &sendtype_size);\n",
+                "message_size += (MPI_Count) sendcount * sendtype_size;\n",
+                "} else {\n",
+                "message_size += (MPI_Count) recvcount * recvtype_size;\n",
+                "}\n",
                 "}"
             )
         );
@@ -100,7 +107,15 @@ fn test_allgather_fortran() -> Result<()> {
                 "MPI_Fint recvtype_size;\n",
                 "MPI_Fint ierror_recvtype_size;\n",
                 "pmpi_type_size_(recvtype, &recvtype_size, &ierror_recvtype_size);\n",
-                "message_size = (remote_size + 1) * (MPI_Count) *recvcount * recvtype_size;\n",
+                "message_size = remote_size * (MPI_Count) *recvcount * recvtype_size;\n",
+                "if (sendbuf != MPI_IN_PLACE) {\n",
+                "MPI_Fint sendtype_size;\n",
+                "MPI_Fint ierror_sendtype_size;\n",
+                "pmpi_type_size_(sendtype, &sendtype_size, &ierror_sendtype_size);\n",
+                "message_size += (MPI_Count) *sendcount * sendtype_size;\n",
+                "} else {\n",
+                "message_size += (MPI_Count) *recvcount * recvtype_size;\n",
+                "}\n",
                 "}"
             )
         );
