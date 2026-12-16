@@ -371,19 +371,26 @@ fn generate_mess_size4alltoall(call_info: &MpiCallInfo, xlanguage: &XLanguage) -
     Ok(format!(
         "MPI_Count message_size = 0;\n\
         {comm_part}\n\
+        {recv_part}\n\
+        if ({sendbuf} != MPI_IN_PLACE) {{\n\
         {send_part}\n\
-        {recv_part}",
+        }} else {{\n\
+        message_size += remote_size * (MPI_Count) {recv_count} * {recv_type}_size;\n\
+        }}",
         comm_part = comm_partners!(call_info, comm_inx: 6, xlanguage)?,
-        send_part = mess_size!(
-            "message_size += remote_size *",
-            call_info,
-            1, datatype_inx:2,
-            xlanguage
-        )?,
         recv_part = mess_size!(
             "message_size += remote_size *",
             call_info,
             4, datatype_inx:5,
+            xlanguage
+        )?,
+        sendbuf = var_name!(call_info, 0),
+        recv_count = var_name!(call_info, 4, xlanguage),
+        recv_type = var_name!(call_info, 5),
+        send_part = mess_size!(
+            "message_size += remote_size *",
+            call_info,
+            1, datatype_inx:2,
             xlanguage
         )?,
     ))
