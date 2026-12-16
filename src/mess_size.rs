@@ -327,11 +327,9 @@ fn generate_mess_size4allgatherv(call_info: &MpiCallInfo, xlanguage: &XLanguage)
         {comm_part}\n\
         if (remote_size > 0) {{\n\
         {}\n\
-        if (is_intercomm) {{\n\
+        if ({sendbuf} != MPI_IN_PLACE) {{\n\
         {additional_part}\n\
         }} else {{\n\
-        // For intra-communicator the additional part may not provide the\n\
-        // correct data if MPI_IN_PLACE is used\n\
         message_size += (MPI_Count) {recv_counts}[my_rank]*{recv_type}_size;\n\
         }}\n\
         }}",
@@ -341,6 +339,7 @@ fn generate_mess_size4allgatherv(call_info: &MpiCallInfo, xlanguage: &XLanguage)
             count_array_inx:4, datatype_inx:6,
             xlanguage
         )?,
+        sendbuf = var_name!(call_info, 0),
         additional_part = mess_size!(
             "message_size +=",
             call_info,
