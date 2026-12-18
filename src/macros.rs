@@ -263,11 +263,11 @@ macro_rules! mess_size {
         Ok::<String, anyhow::Error>(format!(
             "MPI_Count total_count = 0;\n\
              for (int i = 0; i < remote_size; i++) {{\n\
-                 total_count += {count}[i];\n\
+                total_count += {count}[i];\n\
              }}\n\
              if (!is_intercomm) {{\n\
-                 total_count += {count}[remote_size];\n\
-                 total_count -= {count}[my_rank];\n\
+                total_count += {count}[remote_size];\n\
+                total_count -= {count}[my_rank];\n\
              }}\n\
              {int_type} {type}_size;\n\
              {mpi_call};\n\
@@ -277,6 +277,52 @@ macro_rules! mess_size {
             mpi_call = $crate::macros::mpi_call!(
                 type_size,
                 datatype,
+                format!("{}_size", datatype),
+                $xlanguage
+            ),
+            count = count,
+            type = datatype
+        ))
+    }};
+    // Both, count and datatype are no longer be scalar values but the variables are pointers
+    // to the first element of an array. This code snippet assumes that an earlier call
+    // to macro `comm_partners` has computed the values of `remote_size`, `is_intercomm`,
+    // and `my_rank`.
+    ($decl_or_update:expr, $mpi_call_info:ident,
+        count_array_inx:$count_inx:expr, datatype_array_inx:$datatype_inx:expr,
+        $xlanguage:ident) => {{
+            let datatype = $crate::macros::var_name!($mpi_call_info, $datatype_inx);
+            let count = $crate::macros::var_name!($mpi_call_info, $count_inx);
+        Ok::<String, anyhow::Error>(format!(
+            "{} 0;\n\
+             {int_type} {type}_size;\n\
+             for (int i = 0; i < remote_size; i++) {{\n\
+                {mpi_call_1};\n\
+                message_size += {count}[i] * {type}_size;\n\
+             }}\n\
+             if (!is_intercomm) {{\n\
+                {mpi_call_2};\n\
+                message_size += {count}[remote_size] * {type}_size;\n\
+                {mpi_call_3};\n\
+                message_size -= {count}[my_rank] * {type}_size;\n\
+             }}",
+            $decl_or_update,
+            int_type = $crate::macros::int_type!($xlanguage),
+            mpi_call_1 = $crate::macros::mpi_call!(
+                type_size,
+                format!("{}[i]", datatype),
+                format!("{}_size", datatype),
+                $xlanguage
+            ),
+            mpi_call_2 = $crate::macros::mpi_call!(
+                type_size,
+                format!("{}[remote_size]", datatype),
+                format!("{}_size", datatype),
+                $xlanguage
+            ),
+            mpi_call_3 = $crate::macros::mpi_call!(
+                type_size,
+                format!("{}[my_rank]", datatype),
                 format!("{}_size", datatype),
                 $xlanguage
             ),

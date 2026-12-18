@@ -184,15 +184,58 @@ fn test_mess_size_macro_vec_c() -> Result<()> {
         result_str,
         "MPI_Count total_count = 0;\n\
          for (int i = 0; i < remote_size; i++) {\n\
-             total_count += sendcounts[i];\n\
+            total_count += sendcounts[i];\n\
          }\n\
          if (!is_intercomm) {\n\
-             total_count += sendcounts[remote_size];\n\
-             total_count -= sendcounts[my_rank];\n\
+            total_count += sendcounts[remote_size];\n\
+            total_count -= sendcounts[my_rank];\n\
          }\n\
         int sendtype_size;\n\
         PMPI_Type_size(sendtype, &sendtype_size);\n\
         MPI_Count message_size = (MPI_Count) total_count * sendtype_size;"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_mess_size_macro_w_c() -> Result<()> {
+    let call_info: &MpiCallInfo = &(
+        "All2allw".to_string(),
+        vec![
+            "const void* sendbuf".to_string(),
+            "const int sendcounts[]".to_string(),
+            "const int sdispls[]".to_string(),
+            "const MPI_Datatype sendtypes[]".to_string(),
+            "void* recvbuf".to_string(),
+            "const int recvcounts[]".to_string(),
+            "const int rdispls[]".to_string(),
+            "const MPI_Datatype recvtypes[]".to_string(),
+            "MPI_Comm comm".to_string(),
+        ],
+    );
+    let xlanguage = create_xlanguage(Languages::C, 0);
+    let result: Result<String> = mess_size!(
+        "MPI_Count message_size =",
+        call_info,
+        count_array_inx:1, datatype_array_inx:3,
+        xlanguage
+    );
+    assert!(result.is_ok());
+    let result_str = &result.unwrap();
+    assert_eq!(
+        result_str,
+        "MPI_Count message_size = 0;\n\
+        int sendtypes_size;\n\
+         for (int i = 0; i < remote_size; i++) {\n\
+            PMPI_Type_size(sendtypes[i], &sendtypes_size);\n\
+            message_size += sendcounts[i] * sendtypes_size;\n\
+         }\n\
+         if (!is_intercomm) {\n\
+            PMPI_Type_size(sendtypes[remote_size], &sendtypes_size);\n\
+            message_size += sendcounts[remote_size] * sendtypes_size;\n\
+            PMPI_Type_size(sendtypes[my_rank], &sendtypes_size);\n\
+            message_size -= sendcounts[my_rank] * sendtypes_size;\n\
+         }"
     );
     Ok(())
 }
