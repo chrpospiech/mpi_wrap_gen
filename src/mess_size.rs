@@ -59,6 +59,12 @@ mod allgatherv;
 #[cfg(test)]
 mod alltoall;
 
+#[cfg(test)]
+mod alltoallv;
+
+#[cfg(test)]
+mod alltoallw;
+
 /// Type alias for a function pointer that generates message size code for a specific MPI call.
 /// This is used by [`SPECIAL_GENERATORS`] to override the default message size computation
 /// in [`generate_mess_size_code`] for MPI calls whose message size can't be derived by the
@@ -110,7 +116,14 @@ mod alltoall;
 ///   we have to add the contribution for sending out the own data to all other processes.
 /// - For MPI_Alltoall[v|w], the message size is computed as the sum of all send and receive
 ///   operations, excluding self-transfers. For communicator with size 1, this guarantees that
-///   the message size is 0.
+///   the message size is 0. However, if sendbuf is set to `MPI_IN_PLACE`, we have to take
+///   the information for the send part from the receive side. By MPI standard, `MPI_IN_PLACE`
+///   indicates that the send buffer is the same as the receive buffer, so the message size
+///   should be the same.
+/// - For computing message sizes, MPI_Reduce_scatter_block and MPI_Reduce_scatter relate
+///   to MPI_Gather[v] same as MPI_Scatter[v] relates to MPI_Gather[v]: A large message leaves the node
+///   to be processed by the reduction operation, a small part travels back to the node. As for
+///   MPI_Allgather[v], we have to take care of the corner cases.
 ///
 /// # Arguments
 /// * `call_info` - Information about the MPI call.
@@ -375,22 +388,74 @@ fn generate_mess_size4alltoall(call_info: &MpiCallInfo, xlanguage: &XLanguage) -
         if ({sendbuf} != MPI_IN_PLACE) {{\n\
         {send_part}\n\
         }} else {{\n\
-        message_size += remote_size * (MPI_Count) {recv_count} * {recv_type}_size;\n\
+        message_size *= 2;\n\
         }}",
         comm_part = comm_partners!(call_info, comm_inx: 6, xlanguage)?,
+        sendbuf = var_name!(call_info, 0),
         recv_part = mess_size!(
             "message_size += remote_size *",
             call_info,
             4, datatype_inx:5,
             xlanguage
         )?,
-        sendbuf = var_name!(call_info, 0),
-        recv_count = var_name!(call_info, 4, xlanguage),
-        recv_type = var_name!(call_info, 5),
         send_part = mess_size!(
             "message_size += remote_size *",
             call_info,
             1, datatype_inx:2,
+            xlanguage
+        )?,
+    ))
+}
+
+/// [`SpecialMessageSizeGenerator`] for MPI_Alltoall.
+fn generate_mess_size4alltoallv(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
+    Ok(format!(
+        "{comm_part}\n\
+        {recv_part}\n\
+        if ({sendbuf} != MPI_IN_PLACE) {{\n\
+        {send_part}\n\
+        }} else {{\n\
+        message_size *= 2;\n\
+        }}",
+        comm_part = comm_partners!(call_info, comm_inx: 8, xlanguage)?,
+        sendbuf = var_name!(call_info, 0),
+        recv_part = mess_size!(
+            "MPI_Count message_size =",
+            call_info,
+            count_array_inx:5, datatype_inx:7,
+            xlanguage
+        )?,
+        send_part = mess_size!(
+            "message_size +=",
+            call_info,
+            count_array_inx:1, datatype_inx:3,
+            xlanguage
+        )?,
+    ))
+}
+
+/// [`SpecialMessageSizeGenerator`] for MPI_Alltoallw.
+fn generate_mess_size4alltoallw(call_info: &MpiCallInfo, xlanguage: &XLanguage) -> Result<String> {
+    Ok(format!(
+        "{comm_part}\n\
+        {recv_part}\n\
+        if ({sendbuf} != MPI_IN_PLACE) {{\n\
+        {send_part}\n\
+        }} else {{\n\
+        message_size *= 2;\n\
+        }}",
+        comm_part = comm_partners!(call_info, comm_inx: 8, xlanguage)?,
+        sendbuf = var_name!(call_info, 0),
+        recv_part = mess_size!(
+            "MPI_Count message_size =",
+            call_info,
+            count_array_inx:5, datatype_array_inx:7,
+            xlanguage
+        )?,
+        send_part = mess_size!(
+            "message_size +=",
+            call_info,
+            count_array_inx:1, datatype_array_inx:3,
             xlanguage
         )?,
     ))
@@ -418,6 +483,10 @@ static SPECIAL_GENERATORS: phf::Map<&'static str, SpecialMessageSizeGenerator> =
     "Iallgatherv" => generate_mess_size4allgatherv,
     "Alltoall" => generate_mess_size4alltoall,
     "Ialltoall" => generate_mess_size4alltoall,
+    "Alltoallv" => generate_mess_size4alltoallv,
+    "Ialltoallv" => generate_mess_size4alltoallv,
+    "Alltoallw" => generate_mess_size4alltoallw,
+    "Ialltoallw" => generate_mess_size4alltoallw,
 };
 
 /// Generates a string that contains C code for computing the size of an MPI message.
