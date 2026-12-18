@@ -110,7 +110,14 @@ mod alltoall;
 ///   we have to add the contribution for sending out the own data to all other processes.
 /// - For MPI_Alltoall[v|w], the message size is computed as the sum of all send and receive
 ///   operations, excluding self-transfers. For communicator with size 1, this guarantees that
-///   the message size is 0.
+///   the message size is 0. However, if sendbuf is set to `MPI_IN_PLACE`, we have to take
+///   the information for the send part from the receive side. By MPI standard, `MPI_IN_PLACE`
+///   indicates that the send buffer is the same as the receive buffer, so the message size
+///   should be the same.
+/// - For computing message sizes, MPI_Reduce_scatter_block and MPI_Reduce_scatter relate
+///   to MPI_Gather[v] same as MPI_Scatter[v] relates to MPI_Gather[v]: A large message leaves the node
+///   to be processed by the reduction operation, a small part travels back to the node. As for
+///   MPI_Allgather[v], we have to take care of the corner cases.
 ///
 /// # Arguments
 /// * `call_info` - Information about the MPI call.
@@ -375,18 +382,16 @@ fn generate_mess_size4alltoall(call_info: &MpiCallInfo, xlanguage: &XLanguage) -
         if ({sendbuf} != MPI_IN_PLACE) {{\n\
         {send_part}\n\
         }} else {{\n\
-        message_size += remote_size * (MPI_Count) {recv_count} * {recv_type}_size;\n\
+        message_size *= 2;\n\
         }}",
         comm_part = comm_partners!(call_info, comm_inx: 6, xlanguage)?,
+        sendbuf = var_name!(call_info, 0),
         recv_part = mess_size!(
             "message_size += remote_size *",
             call_info,
             4, datatype_inx:5,
             xlanguage
         )?,
-        sendbuf = var_name!(call_info, 0),
-        recv_count = var_name!(call_info, 4, xlanguage),
-        recv_type = var_name!(call_info, 5),
         send_part = mess_size!(
             "message_size += remote_size *",
             call_info,

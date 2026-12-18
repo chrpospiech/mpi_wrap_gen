@@ -66,7 +66,7 @@ fn test_alltoall_c() -> Result<()> {
                 "PMPI_Type_size(sendtype, &sendtype_size);\n",
                 "message_size += remote_size * (MPI_Count) sendcount * sendtype_size;\n",
                 "} else {\n",
-                "message_size += remote_size * (MPI_Count) recvcount * recvtype_size;\n",
+                "message_size *= 2;\n",
                 "}",
             )
         );
@@ -111,7 +111,7 @@ fn test_alltoall_fortran() -> Result<()> {
                 "pmpi_type_size_(sendtype, &sendtype_size, &ierror_sendtype_size);\n",
                 "message_size += remote_size * (MPI_Count) *sendcount * sendtype_size;\n",
                 "} else {\n",
-                "message_size += remote_size * (MPI_Count) *recvcount * recvtype_size;\n",
+                "message_size *= 2;\n",
                 "}",
             )
         );
