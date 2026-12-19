@@ -128,6 +128,37 @@ fn test_mess_size_macro_c() -> Result<()> {
 }
 
 #[test]
+fn test_mess_size_macro_f() -> Result<()> {
+    let call_info: &MpiCallInfo = &(
+        "Send".to_string(),
+        vec![
+            "const void* buf".to_string(),
+            "int count".to_string(),
+            "MPI_Datatype type".to_string(),
+        ],
+    );
+    let xlanguage = create_xlanguage(Languages::Fortran, 1);
+    let count_var = var_name!(call_info, 1);
+    let datatype_var = var_name!(call_info, 2);
+    let result: Result<String> = mess_size!(
+        "MPI_Count message_size =",
+        count_var,
+        datatype_var,
+        xlanguage
+    );
+    assert!(result.is_ok());
+    let result_str = &result.unwrap();
+    assert_eq!(
+        result_str,
+        "MPI_Fint type_size;\n\
+        MPI_Fint ierror_type_size;\n\
+        pmpi_type_size_(type, &type_size, &ierror_type_size);\n\
+        MPI_Count message_size = (MPI_Count) *count * type_size;"
+    );
+    Ok(())
+}
+
+#[test]
 fn test_mess_size_macro_ext_c() -> Result<()> {
     let call_info: &MpiCallInfo = &(
         "Send".to_string(),
@@ -241,32 +272,53 @@ fn test_mess_size_macro_w_c() -> Result<()> {
 }
 
 #[test]
-fn test_mess_size_macro_f() -> Result<()> {
+fn test_mess_size_macro_w_f() -> Result<()> {
     let call_info: &MpiCallInfo = &(
-        "Send".to_string(),
+        "All2allw".to_string(),
         vec![
-            "const void* buf".to_string(),
-            "int count".to_string(),
-            "MPI_Datatype type".to_string(),
+            "const void* sendbuf".to_string(),
+            "const int sendcounts[]".to_string(),
+            "const int sdispls[]".to_string(),
+            "const MPI_Datatype sendtypes[]".to_string(),
+            "void* recvbuf".to_string(),
+            "const int recvcounts[]".to_string(),
+            "const int rdispls[]".to_string(),
+            "const MPI_Datatype recvtypes[]".to_string(),
+            "MPI_Comm comm".to_string(),
         ],
     );
     let xlanguage = create_xlanguage(Languages::Fortran, 1);
-    let count_var = var_name!(call_info, 1);
-    let datatype_var = var_name!(call_info, 2);
     let result: Result<String> = mess_size!(
         "MPI_Count message_size =",
-        count_var,
-        datatype_var,
+        call_info,
+        count_array_inx:1, datatype_array_inx:3,
         xlanguage
     );
     assert!(result.is_ok());
     let result_str = &result.unwrap();
     assert_eq!(
         result_str,
-        "MPI_Fint type_size;\n\
-        MPI_Fint ierror_type_size;\n\
-        pmpi_type_size_(type, &type_size, &ierror_type_size);\n\
-        MPI_Count message_size = (MPI_Count) *count * type_size;"
+        "MPI_Count message_size = 0;\n\
+        MPI_Fint sendtypes_size;\n\
+         for (int i = 0; i < remote_size; i++) {\n\
+            {\n\
+            MPI_Fint ierror_sendtypes_size;\n\
+            pmpi_type_size_(sendtypes + i, &sendtypes_size, &ierror_sendtypes_size);\n\
+            }\n\
+            message_size += sendcounts[i] * sendtypes_size;\n\
+         }\n\
+         if (!is_intercomm) {\n\
+            {\n\
+            MPI_Fint ierror_sendtypes_size;\n\
+            pmpi_type_size_(sendtypes + remote_size, &sendtypes_size, &ierror_sendtypes_size);\n\
+            }\n\
+            message_size += sendcounts[remote_size] * sendtypes_size;\n\
+            {\n\
+            MPI_Fint ierror_sendtypes_size;\n\
+            pmpi_type_size_(sendtypes + my_rank, &sendtypes_size, &ierror_sendtypes_size);\n\
+            }\n\
+            message_size -= sendcounts[my_rank] * sendtypes_size;\n\
+         }"
     );
     Ok(())
 }

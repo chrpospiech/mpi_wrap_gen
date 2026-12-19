@@ -152,7 +152,7 @@ macro_rules! mpi_call {
         if matches!($xlanguage.0, Languages::C) {
             let mut chars = stringify!($func_name).chars();
             format!(
-                "PMPI_{}({}, &{})",
+                "PMPI_{}({}, &{});",
                 chars
                     .next()
                     .unwrap()
@@ -165,11 +165,27 @@ macro_rules! mpi_call {
         } else {
             format!(
                 "MPI_Fint ierror_{param2};\n\
-                pmpi_{}{underscores}({}, &{param2}, &ierror_{param2})",
+                pmpi_{}{underscores}({}, &{param2}, &ierror_{param2});",
                 stringify!($func_name),
                 $param1,
                 param2 = $param2,
                 underscores = $xlanguage.1
+            )
+        }
+    };
+    // Second arm handles the case where $param1 is actually an array parameter. It will be used
+    // to handle the MPI_Datatype arrays in MPI functions like MPI_Alltoallw. As Fortran passes arguments
+    // by reference, the macro needs to handle the array indexing appropriately for Fortran.
+    // The Fortran part also is enclosed in braces to ensure proper scoping in the generated code.
+    ($func_name:expr, $param1:expr, $array_inx:expr, $param2:expr, $xlanguage:ident) => {
+        if matches!($xlanguage.0, Languages::C) {
+            let param1 = format!("{}[{}]", $param1, $array_inx);
+            $crate::macros::mpi_call!($func_name, param1, $param2, $xlanguage)
+        } else {
+            let param1 = format!("{} + {}", $param1, $array_inx);
+            format!(
+                "{{\n{}\n}}",
+                $crate::macros::mpi_call!($func_name, param1, $param2, $xlanguage)
             )
         }
     };
@@ -222,7 +238,7 @@ macro_rules! mess_size {
     ($decl_or_update:expr, $count:expr, $datatype:expr, $xlanguage:ident) => {
         Ok::<String, anyhow::Error>(format!(
             "{int_type} {type}_size;\n\
-             {mpi_call};\n\
+             {mpi_call}\n\
              {} (MPI_Count) {count} * {type}_size;",
             $decl_or_update,
             int_type = $crate::macros::int_type!($xlanguage),
@@ -270,7 +286,7 @@ macro_rules! mess_size {
                 total_count -= {count}[my_rank];\n\
              }}\n\
              {int_type} {type}_size;\n\
-             {mpi_call};\n\
+             {mpi_call}\n\
              {} (MPI_Count) total_count * {type}_size;",
             $decl_or_update,
             int_type = $crate::macros::int_type!($xlanguage),
@@ -297,32 +313,32 @@ macro_rules! mess_size {
             "{} 0;\n\
              {int_type} {type}_size;\n\
              for (int i = 0; i < remote_size; i++) {{\n\
-                {mpi_call_1};\n\
+                {mpi_call_1}\n\
                 message_size += {count}[i] * {type}_size;\n\
              }}\n\
              if (!is_intercomm) {{\n\
-                {mpi_call_2};\n\
+                {mpi_call_2}\n\
                 message_size += {count}[remote_size] * {type}_size;\n\
-                {mpi_call_3};\n\
+                {mpi_call_3}\n\
                 message_size -= {count}[my_rank] * {type}_size;\n\
              }}",
             $decl_or_update,
             int_type = $crate::macros::int_type!($xlanguage),
             mpi_call_1 = $crate::macros::mpi_call!(
                 type_size,
-                format!("{}[i]", datatype),
+                datatype, "i",
                 format!("{}_size", datatype),
                 $xlanguage
             ),
             mpi_call_2 = $crate::macros::mpi_call!(
                 type_size,
-                format!("{}[remote_size]", datatype),
+                datatype, "remote_size",
                 format!("{}_size", datatype),
                 $xlanguage
             ),
             mpi_call_3 = $crate::macros::mpi_call!(
                 type_size,
-                format!("{}[my_rank]", datatype),
+                datatype, "my_rank",
                 format!("{}_size", datatype),
                 $xlanguage
             ),
@@ -368,10 +384,10 @@ macro_rules! comm_partners {
                 {int_type} my_rank = 0;\n\
                 {int_type} is_root = 0;\n\
                 {int_type} is_intercomm;\n\
-                {comm_test_inter};\n\
+                {comm_test_inter}\n\
                 if (is_intercomm) {{\n\
                 if ({root} == MPI_ROOT) {{\n\
-                {comm_remote_size};\n\
+                {comm_remote_size}\n\
                 is_root = 1;\n\
                 }} else if ({root} != MPI_PROC_NULL) {{\n\
                 remote_size = 1;\n\
@@ -379,9 +395,9 @@ macro_rules! comm_partners {
                 // End of inter-communicator code\n\
                 }} else {{\n\
                 // Intra-communicator code\n\
-                {comm_rank};\n\
+                {comm_rank}\n\
                 if (my_rank == {root}) {{\n\
-                {comm_size};\n\
+                {comm_size}\n\
                 remote_size -= 1;\n\
                 is_root = 1;\n\
                 }} else {{\n\
@@ -422,14 +438,14 @@ macro_rules! comm_partners {
             "{int_type} remote_size = 0;\n\
                 {int_type} my_rank = 0;\n\
                 {int_type} is_intercomm;\n\
-                {comm_test_inter};\n\
+                {comm_test_inter}\n\
                 if (is_intercomm) {{\n\
-                {comm_remote_size};\n\
+                {comm_remote_size}\n\
                 // End of inter-communicator code\n\
                 }} else {{\n\
                 // Intra-communicator code\n\
-                {comm_rank};\n\
-                {comm_size};\n\
+                {comm_rank}\n\
+                {comm_size}\n\
                 remote_size -= 1;\n\
                 }}\n\
                 // End of intra-communicator code",
