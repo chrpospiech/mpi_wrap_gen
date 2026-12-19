@@ -259,13 +259,13 @@ fn test_mess_size_macro_w_c() -> Result<()> {
         int sendtypes_size;\n\
          for (int i = 0; i < remote_size; i++) {\n\
             PMPI_Type_size(sendtypes[i], &sendtypes_size);\n\
-            message_size += sendcounts[i] * sendtypes_size;\n\
+            message_size += (MPI_Count) sendcounts[i] * sendtypes_size;\n\
          }\n\
          if (!is_intercomm) {\n\
             PMPI_Type_size(sendtypes[remote_size], &sendtypes_size);\n\
-            message_size += sendcounts[remote_size] * sendtypes_size;\n\
+            message_size += (MPI_Count) sendcounts[remote_size] * sendtypes_size;\n\
             PMPI_Type_size(sendtypes[my_rank], &sendtypes_size);\n\
-            message_size -= sendcounts[my_rank] * sendtypes_size;\n\
+            message_size -= (MPI_Count) sendcounts[my_rank] * sendtypes_size;\n\
          }"
     );
     Ok(())
@@ -305,19 +305,19 @@ fn test_mess_size_macro_w_f() -> Result<()> {
             MPI_Fint ierror_sendtypes_size;\n\
             pmpi_type_size_(sendtypes + i, &sendtypes_size, &ierror_sendtypes_size);\n\
             }\n\
-            message_size += sendcounts[i] * sendtypes_size;\n\
+            message_size += (MPI_Count) sendcounts[i] * sendtypes_size;\n\
          }\n\
          if (!is_intercomm) {\n\
             {\n\
             MPI_Fint ierror_sendtypes_size;\n\
             pmpi_type_size_(sendtypes + remote_size, &sendtypes_size, &ierror_sendtypes_size);\n\
             }\n\
-            message_size += sendcounts[remote_size] * sendtypes_size;\n\
+            message_size += (MPI_Count) sendcounts[remote_size] * sendtypes_size;\n\
             {\n\
             MPI_Fint ierror_sendtypes_size;\n\
             pmpi_type_size_(sendtypes + my_rank, &sendtypes_size, &ierror_sendtypes_size);\n\
             }\n\
-            message_size -= sendcounts[my_rank] * sendtypes_size;\n\
+            message_size -= (MPI_Count) sendcounts[my_rank] * sendtypes_size;\n\
          }"
     );
     Ok(())

@@ -342,7 +342,7 @@ macro_rules! mess_size {
                 format!("{}_size", datatype),
                 $xlanguage
             ),
-            count = count,
+            count = format!("({}) {}", "MPI_Count", count),
             type = datatype
         ))
     }};
