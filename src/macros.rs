@@ -173,10 +173,22 @@ macro_rules! mpi_call {
             )
         }
     };
-    // Second arm handles the case where $param1 is actually an array parameter. It will be used
-    // to handle the MPI_Datatype arrays in MPI functions like MPI_Alltoallw. As Fortran passes arguments
-    // by reference, the macro needs to handle the array indexing appropriately for Fortran.
-    // The Fortran part also is enclosed in braces to ensure proper scoping in the generated code.
+    // The second arm combines a variable declaration for param2 and an MPI call for
+    // the given parameters.
+    ($func_name:expr, $param1:expr, to_be_declared:$param2:expr, $xlanguage:ident) => {
+        format!(
+            "{int_type} {var};\n\
+            {mpi_call}",
+            int_type = $crate::macros::int_type!($xlanguage),
+            var = $param2,
+            mpi_call = $crate::macros::mpi_call!($func_name, $param1, $param2, $xlanguage)
+        )
+    };
+    // The third arm handles the case where $param1 is actually an array parameter. It will be used
+    // to handle the MPI_Datatype arrays in MPI functions like MPI_Alltoallw. As Fortran passes
+    // arguments by reference, the macro needs to handle the array indexing appropriately for
+    // Fortran. The Fortran part also is enclosed in braces to ensure proper scoping in the
+    // generated code.
     ($func_name:expr, $param1:expr, $array_inx:expr, $param2:expr, $xlanguage:ident) => {
         if matches!($xlanguage.0, Languages::C) {
             let param1 = format!("{}[{}]", $param1, $array_inx);
