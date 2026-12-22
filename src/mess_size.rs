@@ -17,7 +17,7 @@
 // Author: Dr. Christoph Pospiech
 
 use crate::config::{Languages, XLanguage};
-use crate::macros::{comm_partners, mess_size, one_to_many_mess_size, var_name};
+use crate::macros::{comm_partners, mess_size, mpi_call, one_to_many_mess_size, var_name};
 use crate::mpi_calls::MpiCallInfo;
 use anyhow::Result;
 use phf::phf_map;
@@ -64,6 +64,12 @@ mod alltoallv;
 
 #[cfg(test)]
 mod alltoallw;
+
+#[cfg(test)]
+mod reduce_scatter_block;
+
+#[cfg(test)]
+mod reduce_scatter;
 
 /// Type alias for a function pointer that generates message size code for a specific MPI call.
 /// This is used by [`SPECIAL_GENERATORS`] to override the default message size computation
@@ -468,6 +474,61 @@ fn generate_mess_size4alltoallw(call_info: &MpiCallInfo, xlanguage: &XLanguage) 
     ))
 }
 
+/// [`SpecialMessageSizeGenerator`] for MPI_Reduce_scatter_block.
+fn generate_mess_size4reduce_scatter_block(
+    call_info: &MpiCallInfo,
+    xlanguage: &XLanguage,
+) -> Result<String> {
+    let comm = var_name!(call_info, 5);
+    let group_size = mpi_call!(comm_size, comm, to_be_declared:"group_size", xlanguage);
+    Ok(format!(
+        "MPI_Count message_size = 0;\n\
+        {group_size}\n\
+        if (group_size > 1) {{\n\
+        {}\n\
+        }}",
+        mess_size!(
+            "message_size = (group_size + 1) *",
+            call_info,
+            2, datatype_inx:3,
+            xlanguage
+        )?,
+        group_size = group_size
+    ))
+}
+
+/// [`SpecialMessageSizeGenerator`] for MPI_Reduce_scatter.
+fn generate_mess_size4reduce_scatter(
+    call_info: &MpiCallInfo,
+    xlanguage: &XLanguage,
+) -> Result<String> {
+    let comm = var_name!(call_info, 5);
+    let group_size = mpi_call!(comm_size, comm, to_be_declared:"group_size", xlanguage);
+    let my_rank = mpi_call!(comm_rank, comm, to_be_declared:"my_rank", xlanguage);
+    let correction = format!(
+        "total_count += {}[{}];\n",
+        var_name!(call_info, 2),
+        "my_rank"
+    );
+    Ok(format!(
+        "MPI_Count message_size = 0;\n\
+        {group_size}\n\
+        {my_rank}\n\
+        if (group_size > 1) {{\n\
+        {}\n\
+        }}",
+        mess_size!(
+            "message_size =",
+            call_info, "group_size",
+            count_array_inx:2, 3,
+            correction: &correction,
+            xlanguage
+        )?,
+        group_size = group_size,
+        my_rank = my_rank
+    ))
+}
+
 static SPECIAL_GENERATORS: phf::Map<&'static str, SpecialMessageSizeGenerator> = phf_map! {
     "Bcast" => generate_mess_size4bcast,
     "Ibcast" => generate_mess_size4bcast,
@@ -484,6 +545,10 @@ static SPECIAL_GENERATORS: phf::Map<&'static str, SpecialMessageSizeGenerator> =
     "Ireduce" => generate_mess_size4reduce,
     "Allreduce" => generate_mess_size4allreduce,
     "Iallreduce" => generate_mess_size4allreduce,
+    "Reduce_scatter_block" => generate_mess_size4reduce_scatter_block,
+    "Ireduce_scatter_block" => generate_mess_size4reduce_scatter_block,
+    "Reduce_scatter" => generate_mess_size4reduce_scatter,
+    "Ireduce_scatter" => generate_mess_size4reduce_scatter,
     "Allgather" => generate_mess_size4allgather,
     "Iallgather" => generate_mess_size4allgather,
     "Allgatherv" => generate_mess_size4allgatherv,
