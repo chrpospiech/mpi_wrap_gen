@@ -121,9 +121,16 @@ mod alltoallw;
 ///   indicates that the send buffer is the same as the receive buffer, so the message size
 ///   should be the same.
 /// - For computing message sizes, MPI_Reduce_scatter_block and MPI_Reduce_scatter relate
-///   to MPI_Gather[v] same as MPI_Scatter[v] relates to MPI_Gather[v]: A large message leaves the node
-///   to be processed by the reduction operation, a small part travels back to the node. As for
-///   MPI_Allgather[v], we have to take care of the corner cases.
+///   to MPI_Gather[v] same as MPI_Scatter[v] relates to MPI_Gather[v]: A large message leaves
+///   the node to be processed by the reduction operation, a small part travels back to the node.
+///   The handling of inter-communicators is simpler than in all other cases, as the MPI standard
+///   requests that group_size*recvcount for MPI_Reduce_scatter_block and the sum of all recvcounts
+///   for MPI_Reduce_scatter is the same for both groups of the intercommunicator. Therefore,
+///   all information needed to compute the message size is available from either group.
+///   Also, the in-place option for MPI_Reduce_scatter_block and MPI_Reduce_scatter is affecting
+///   the send and receive buffers, but not the message size computation itself.
+///   The only corner case left is when the communicator size is 1, in which case the
+///   message size is trivially 0.
 ///
 /// # Arguments
 /// * `call_info` - Information about the MPI call.
