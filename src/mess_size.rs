@@ -481,10 +481,12 @@ fn generate_mess_size4reduce_scatter_block(
 ) -> Result<String> {
     let comm = var_name!(call_info, 5);
     let group_size = mpi_call!(comm_size, comm, to_be_declared:"group_size", xlanguage);
+    let is_intercomm = mpi_call!(comm_test_inter, comm, to_be_declared:"is_intercomm", xlanguage);
     Ok(format!(
         "MPI_Count message_size = 0;\n\
         {group_size}\n\
-        if (group_size > 1) {{\n\
+        {is_intercomm}\n\
+        if (is_intercomm || group_size > 1) {{\n\
         {}\n\
         }}",
         mess_size!(
@@ -493,7 +495,8 @@ fn generate_mess_size4reduce_scatter_block(
             2, datatype_inx:3,
             xlanguage
         )?,
-        group_size = group_size
+        group_size = group_size,
+        is_intercomm = is_intercomm
     ))
 }
 
@@ -505,6 +508,7 @@ fn generate_mess_size4reduce_scatter(
     let comm = var_name!(call_info, 5);
     let group_size = mpi_call!(comm_size, comm, to_be_declared:"group_size", xlanguage);
     let my_rank = mpi_call!(comm_rank, comm, to_be_declared:"my_rank", xlanguage);
+    let is_intercomm = mpi_call!(comm_test_inter, comm, to_be_declared:"is_intercomm", xlanguage);
     let correction = format!(
         "total_count += {}[{}];\n",
         var_name!(call_info, 2),
@@ -514,7 +518,8 @@ fn generate_mess_size4reduce_scatter(
         "MPI_Count message_size = 0;\n\
         {group_size}\n\
         {my_rank}\n\
-        if (group_size > 1) {{\n\
+        {is_intercomm}\n\
+        if (is_intercomm || group_size > 1) {{\n\
         {}\n\
         }}",
         mess_size!(
@@ -525,7 +530,8 @@ fn generate_mess_size4reduce_scatter(
             xlanguage
         )?,
         group_size = group_size,
-        my_rank = my_rank
+        my_rank = my_rank,
+        is_intercomm = is_intercomm
     ))
 }
 
