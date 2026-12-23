@@ -173,10 +173,22 @@ macro_rules! mpi_call {
             )
         }
     };
-    // Second arm handles the case where $param1 is actually an array parameter. It will be used
-    // to handle the MPI_Datatype arrays in MPI functions like MPI_Alltoallw. As Fortran passes arguments
-    // by reference, the macro needs to handle the array indexing appropriately for Fortran.
-    // The Fortran part also is enclosed in braces to ensure proper scoping in the generated code.
+    // The second arm combines a variable declaration for param2 and an MPI call for
+    // the given parameters.
+    ($func_name:expr, $param1:expr, to_be_declared:$param2:expr, $xlanguage:ident) => {
+        format!(
+            "{int_type} {var};\n\
+            {mpi_call}",
+            int_type = $crate::macros::int_type!($xlanguage),
+            var = $param2,
+            mpi_call = $crate::macros::mpi_call!($func_name, $param1, $param2, $xlanguage)
+        )
+    };
+    // The third arm handles the case where $param1 is actually an array parameter. It will be used
+    // to handle the MPI_Datatype arrays in MPI functions like MPI_Alltoallw. As Fortran passes
+    // arguments by reference, the macro needs to handle the array indexing appropriately for
+    // Fortran. The Fortran part also is enclosed in braces to ensure proper scoping in the
+    // generated code.
     ($func_name:expr, $param1:expr, $array_inx:expr, $param2:expr, $xlanguage:ident) => {
         if matches!($xlanguage.0, Languages::C) {
             let param1 = format!("{}[{}]", $param1, $array_inx);
@@ -194,11 +206,11 @@ pub(crate) use mpi_call;
 
 /// Macro for creating a C code snippet to compute MPI message size.
 /// The first argument specifies how the message size variable should be declared
-/// or updated in the generated C code. It it a string expression, typically
+/// or updated in the generated C code. It is a string expression, typically
 /// some thing like `"int message_size = "` or `"message_size += "`.
 /// The last argument is an expression of type XLanguage.
 ///
-/// There are three forms:
+/// There are five forms:
 /// * `mess_size!(decl_or_update, count, datatype, xlanguage)` - `count` and
 ///   `datatype` are expressions evaluating to the variable names of the count
 ///   and datatype parameters, respectively.
@@ -206,9 +218,17 @@ pub(crate) use mpi_call;
 ///   `count` and `datatype` variable names are extracted from `mpi_call_info`
 ///   via [`var_name!`] using the given argument indices. The literal token
 ///   `datatype_inx:` is required to disambiguate the two index expressions.
+/// * `mess_size!(decl_or_update, mpi_call_info, array_length, count_array_inx:count_array_inx,
+///   datatype_inx:datatype_inx, correction, xlanguage)` - The variable name extracted via
+///   [`var_name!`] for the count point to an array of length `array_length`.
+///   The `correction` expression is used to adjust which array elements are accessed.
 /// * `mess_size!(decl_or_update, mpi_call_info, count_array_inx:count_array_inx,
-///   datatype_inx:datatype_inx, xlanguage)` - `count_array_inx` is the argument index
-///   of the count array parameter in `mpi_call_info`.
+///   datatype_inx:datatype_inx, xlanguage)` - a specialized version of the previous form
+///   where `correction` and `array_length` are determined from a previous call to macro
+///   `comm_partners `.
+/// * `mess_size!(decl_or_update, mpi_call_info, count_array_inx:count_array_inx,
+///   datatype_array_inx:datatype_array_inx, xlanguage)` - Same as the previous specialized
+///   form, but with datatype array instead of a single datatype.
 ///
 /// # Arguments
 /// * `decl_or_update` - A string specifying how the message size variable
@@ -267,28 +287,27 @@ macro_rules! mess_size {
             $xlanguage
         )
     };
-    // Count is no longer be a scalar value but the variable is a pointer
-    // to the first element of an array. This code snippet assumes that an earlier call
-    // to macro `comm_partners` has computed the values of `remote_size`, `is_intercomm`,
-    // and `my_rank`.
-    ($decl_or_update:expr, $mpi_call_info:ident,
-        count_array_inx:$count_inx:expr, datatype_inx:$datatype_inx:expr,
-        $xlanguage:ident) => {{
-            let datatype = $crate::macros::var_name!($mpi_call_info, $datatype_inx);
+    // Count is no longer a scalar value but the variable is a pointer
+    // to an array of counts. We additionally specify the index of the
+    // of the count array in `mpi_call_info`, the `array_length` and `correction`.
+    // The `correction` expression is used to adjust which array elements are accessed.
+    ($decl_or_update:expr, $mpi_call_info:ident, $array_length:expr,
+        count_array_inx:$count_inx:expr, $datatype_inx:expr,
+        correction:$correction:expr, $xlanguage:ident) => {{
             let count = $crate::macros::var_name!($mpi_call_info, $count_inx);
+            let datatype = $crate::macros::var_name!($mpi_call_info, $datatype_inx);
         Ok::<String, anyhow::Error>(format!(
             "MPI_Count total_count = 0;\n\
-             for (int i = 0; i < remote_size; i++) {{\n\
+             for (int i = 0; i < {array_length}; i++) {{\n\
                 total_count += {count}[i];\n\
              }}\n\
-             if (!is_intercomm) {{\n\
-                total_count += {count}[remote_size];\n\
-                total_count -= {count}[my_rank];\n\
-             }}\n\
+             {correction}\
              {int_type} {type}_size;\n\
              {mpi_call}\n\
              {} (MPI_Count) total_count * {type}_size;",
             $decl_or_update,
+            correction = $correction,
+            array_length = $array_length,
             int_type = $crate::macros::int_type!($xlanguage),
             mpi_call = $crate::macros::mpi_call!(
                 type_size,
@@ -299,11 +318,32 @@ macro_rules! mess_size {
             count = count,
             type = datatype
         ))
+
     }};
-    // Both, count and datatype are no longer be scalar values but the variables are pointers
-    // to the first element of an array. This code snippet assumes that an earlier call
-    // to macro `comm_partners` has computed the values of `remote_size`, `is_intercomm`,
+    // Count is no longer a scalar value but the variable is a pointer
+    // to an array of counts. This code snippet assumes that an earlier call
+    // to macro `comm_partners` has computed `remote_size`, `is_intercomm`,
     // and `my_rank`.
+    ($decl_or_update:expr, $mpi_call_info:ident,
+        count_array_inx:$count_inx:expr, datatype_inx:$datatype_inx:expr,
+        $xlanguage:ident) => {{
+            let correction = format!("if (!is_intercomm) {{\n\
+                total_count += {count}[remote_size];\n\
+                total_count -= {count}[my_rank];\n\
+             }}\n", count = $crate::macros::var_name!($mpi_call_info, $count_inx));
+            $crate::macros::mess_size!(
+                $decl_or_update,
+                $mpi_call_info,
+                "remote_size",
+                count_array_inx:$count_inx,
+                $datatype_inx,
+                correction:correction,
+                $xlanguage
+            )
+    }};
+    // Both count and datatype are no longer scalar values; they are pointers
+    // to arrays of counts and datatypes. This code snippet assumes that an earlier call
+    // to macro `comm_partners` has computed `remote_size`, `is_intercomm`, and `my_rank`.
     ($decl_or_update:expr, $mpi_call_info:ident,
         count_array_inx:$count_inx:expr, datatype_array_inx:$datatype_inx:expr,
         $xlanguage:ident) => {{

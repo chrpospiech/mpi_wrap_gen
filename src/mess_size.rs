@@ -17,7 +17,7 @@
 // Author: Dr. Christoph Pospiech
 
 use crate::config::{Languages, XLanguage};
-use crate::macros::{comm_partners, mess_size, one_to_many_mess_size, var_name};
+use crate::macros::{comm_partners, mess_size, mpi_call, one_to_many_mess_size, var_name};
 use crate::mpi_calls::MpiCallInfo;
 use anyhow::Result;
 use phf::phf_map;
@@ -64,6 +64,12 @@ mod alltoallv;
 
 #[cfg(test)]
 mod alltoallw;
+
+#[cfg(test)]
+mod reduce_scatter_block;
+
+#[cfg(test)]
+mod reduce_scatter;
 
 /// Type alias for a function pointer that generates message size code for a specific MPI call.
 /// This is used by [`SPECIAL_GENERATORS`] to override the default message size computation
@@ -121,9 +127,16 @@ mod alltoallw;
 ///   indicates that the send buffer is the same as the receive buffer, so the message size
 ///   should be the same.
 /// - For computing message sizes, MPI_Reduce_scatter_block and MPI_Reduce_scatter relate
-///   to MPI_Gather[v] same as MPI_Scatter[v] relates to MPI_Gather[v]: A large message leaves the node
-///   to be processed by the reduction operation, a small part travels back to the node. As for
-///   MPI_Allgather[v], we have to take care of the corner cases.
+///   to MPI_Gather[v] same as MPI_Scatter[v] relates to MPI_Gather[v]: A large message leaves
+///   the node to be processed by the reduction operation, a small part travels back to the node.
+///   The handling of inter-communicators is simpler than in all other cases, as the MPI standard
+///   requests that group_size*recvcount for MPI_Reduce_scatter_block and the sum of all recvcounts
+///   for MPI_Reduce_scatter is the same for both groups of the intercommunicator. Therefore,
+///   all information needed to compute the message size is available from either group.
+///   Also, the in-place option for MPI_Reduce_scatter_block and MPI_Reduce_scatter is affecting
+///   the send and receive buffers, but not the message size computation itself.
+///   The only corner case left is when the communicator size is 1, in which case the
+///   message size is trivially 0.
 ///
 /// # Arguments
 /// * `call_info` - Information about the MPI call.
@@ -461,6 +474,67 @@ fn generate_mess_size4alltoallw(call_info: &MpiCallInfo, xlanguage: &XLanguage) 
     ))
 }
 
+/// [`SpecialMessageSizeGenerator`] for MPI_Reduce_scatter_block.
+fn generate_mess_size4reduce_scatter_block(
+    call_info: &MpiCallInfo,
+    xlanguage: &XLanguage,
+) -> Result<String> {
+    let comm = var_name!(call_info, 5);
+    let group_size = mpi_call!(comm_size, comm, to_be_declared:"group_size", xlanguage);
+    let is_intercomm = mpi_call!(comm_test_inter, comm, to_be_declared:"is_intercomm", xlanguage);
+    Ok(format!(
+        "MPI_Count message_size = 0;\n\
+        {group_size}\n\
+        {is_intercomm}\n\
+        if (is_intercomm || group_size > 1) {{\n\
+        {}\n\
+        }}",
+        mess_size!(
+            "message_size = (group_size + 1) *",
+            call_info,
+            2, datatype_inx:3,
+            xlanguage
+        )?,
+        group_size = group_size,
+        is_intercomm = is_intercomm
+    ))
+}
+
+/// [`SpecialMessageSizeGenerator`] for MPI_Reduce_scatter.
+fn generate_mess_size4reduce_scatter(
+    call_info: &MpiCallInfo,
+    xlanguage: &XLanguage,
+) -> Result<String> {
+    let comm = var_name!(call_info, 5);
+    let group_size = mpi_call!(comm_size, comm, to_be_declared:"group_size", xlanguage);
+    let my_rank = mpi_call!(comm_rank, comm, to_be_declared:"my_rank", xlanguage);
+    let is_intercomm = mpi_call!(comm_test_inter, comm, to_be_declared:"is_intercomm", xlanguage);
+    let correction = format!(
+        "total_count += {}[{}];\n",
+        var_name!(call_info, 2),
+        "my_rank"
+    );
+    Ok(format!(
+        "MPI_Count message_size = 0;\n\
+        {group_size}\n\
+        {my_rank}\n\
+        {is_intercomm}\n\
+        if (is_intercomm || group_size > 1) {{\n\
+        {}\n\
+        }}",
+        mess_size!(
+            "message_size =",
+            call_info, "group_size",
+            count_array_inx:2, 3,
+            correction: &correction,
+            xlanguage
+        )?,
+        group_size = group_size,
+        my_rank = my_rank,
+        is_intercomm = is_intercomm
+    ))
+}
+
 static SPECIAL_GENERATORS: phf::Map<&'static str, SpecialMessageSizeGenerator> = phf_map! {
     "Bcast" => generate_mess_size4bcast,
     "Ibcast" => generate_mess_size4bcast,
@@ -477,6 +551,10 @@ static SPECIAL_GENERATORS: phf::Map<&'static str, SpecialMessageSizeGenerator> =
     "Ireduce" => generate_mess_size4reduce,
     "Allreduce" => generate_mess_size4allreduce,
     "Iallreduce" => generate_mess_size4allreduce,
+    "Reduce_scatter_block" => generate_mess_size4reduce_scatter_block,
+    "Ireduce_scatter_block" => generate_mess_size4reduce_scatter_block,
+    "Reduce_scatter" => generate_mess_size4reduce_scatter,
+    "Ireduce_scatter" => generate_mess_size4reduce_scatter,
     "Allgather" => generate_mess_size4allgather,
     "Iallgather" => generate_mess_size4allgather,
     "Allgatherv" => generate_mess_size4allgatherv,
